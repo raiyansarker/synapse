@@ -81,6 +81,16 @@ The app listens on port 8080. Set `SERVER_PORT` to use another port.
 
 Running from an IDE does not load `.env`. Export the same three variables in the run configuration, or start the app with `./gradlew bootRun`.
 
+## Real bank calls
+
+Mocks run by default. To call participating banks over HTTP instead, set every `upi.<op>.mock=false`:
+
+```bash
+./gradlew bootRun --args='--upi.debit.mock=false --upi.credit.mock=false --upi.reversal.mock=false --upi.ack.mock=false'
+```
+
+The banks must expose the `/api/upi` routes — see [`docs/bank-connector.md`](docs/bank-connector.md).
+
 ## Seed demo banks
 
 Bank seeding is off by default (`upi.banks.seed: false`). Enable it for one boot to insert demo banks if they are missing:

@@ -5,11 +5,21 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import synapse.common.exception.NotFoundException;
 
 @Service
 @RequiredArgsConstructor
 public class BankService {
   private final BankRepository banks;
+
+  public Bank requireEnabled(String identifier) {
+    return this.banks.findByIdentifier(identifier)
+        .filter(Bank::isEnabled)
+        .orElseThrow(
+            () ->
+                new NotFoundException(
+                    "Bank not found", "Bank " + identifier + " is unknown or disabled."));
+  }
 
   public boolean exist(List<String> identifiers) {
     Set<String> unique = Set.copyOf(identifiers);
