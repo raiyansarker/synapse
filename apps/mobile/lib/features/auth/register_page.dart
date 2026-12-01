@@ -23,6 +23,7 @@ class _RegisterPageState extends State<RegisterPage> {
 
   final _usernameController = TextEditingController();
 
+  String? _address;
   int _step = 0;
   String _pin = '';
   String _confirm = '';
@@ -36,15 +37,25 @@ class _RegisterPageState extends State<RegisterPage> {
   }
 
   void _continueFromHandle() {
-    final username = _usernameController.text.trim();
-    if (username.length < 3) {
-      setState(() => _error = 'Usernames are at least 3 characters.');
+    final address = _usernameController.text.trim();
+    final username = _accountPart(address);
+    if (username == null || username.length < 3) {
+      setState(
+        () => _error = 'Use a full address like raiyan@city — at least 3 characters before the @.',
+      );
       return;
     }
     setState(() {
       _error = null;
+      _address = address;
       _step = 1;
     });
+  }
+
+  /// Returns the username part of `name@bank`, or null if malformed.
+  static String? _accountPart(String address) {
+    final match = RegExp(r'^([a-z0-9]{3,})@([a-z]+)$').firstMatch(address);
+    return match?.group(1);
   }
 
   void _onDigit(String digit) {
@@ -82,7 +93,7 @@ class _RegisterPageState extends State<RegisterPage> {
       return;
     }
 
-    final username = _usernameController.text.trim();
+    final username = _accountPart(_address ?? '') ?? '';
     setState(() => _busy = true);
     await Future<void>.delayed(const Duration(milliseconds: 800));
     if (!mounted) return;
@@ -92,7 +103,7 @@ class _RegisterPageState extends State<RegisterPage> {
     userNotifier.value = userNotifier.value.copyWith(
       name: username[0].toUpperCase() + username.substring(1),
       email: '$username@synapse.app',
-      virtualAddress: '$username@ucb',
+      virtualAddress: _address,
     );
     authNotifier.value = true;
   }
@@ -122,23 +133,24 @@ class _RegisterPageState extends State<RegisterPage> {
                 const SizedBox(height: 16),
                 AuthHeading(
                   title: switch (_step) {
-                    0 => 'Choose your handle',
+                    0 => 'Claim your address',
                     1 => 'Create a PIN',
                     _ => 'Confirm your PIN',
                   },
                   subtitle: switch (_step) {
-                    0 => 'Letters and numbers, at least 3 characters. People pay you at this address.',
+                    0 => 'Your UPI address — it\'s how people pay you. Like raiyan@city.',
                     1 => '5 digits. You\'ll use it every time you sign in.',
                     _ => 'One more time, to be sure.',
                   },
                 ),
                 const SizedBox(height: 28),
                 if (_step == 0) ...[
-                  _UsernameField(controller: _usernameController, enabled: !_busy),
+                  _AddressField(controller: _usernameController, enabled: !_busy),
                   const SizedBox(height: 12),
                   ValueListenableBuilder<TextEditingValue>(
                     valueListenable: _usernameController,
-                    builder: (context, value, _) => _HandlePreview(username: value.text.trim()),
+                    builder: (context, value, _) =>
+                        _HandlePreview(address: value.text.trim()),
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: 12),
@@ -203,13 +215,13 @@ class _StepDots extends StatelessWidget {
 }
 
 class _HandlePreview extends StatelessWidget {
-  final String username;
+  final String address;
 
-  const _HandlePreview({required this.username});
+  const _HandlePreview({required this.address});
 
   @override
   Widget build(BuildContext context) {
-    final valid = RegExp(r'^[a-z0-9]{3,}$').hasMatch(username);
+    final valid = RegExp(r'^[a-z0-9]{3,}@[a-z]+$').hasMatch(address);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
@@ -227,7 +239,7 @@ class _HandlePreview extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Text(
-            username.isEmpty ? 'your address appears here' : '$username@ucb',
+            address.isEmpty ? 'your address appears here' : address,
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w500,
@@ -240,11 +252,11 @@ class _HandlePreview extends StatelessWidget {
   }
 }
 
-class _UsernameField extends StatelessWidget {
+class _AddressField extends StatelessWidget {
   final TextEditingController controller;
   final bool enabled;
 
-  const _UsernameField({required this.controller, required this.enabled});
+  const _AddressField({required this.controller, required this.enabled});
 
   @override
   Widget build(BuildContext context) {
@@ -254,17 +266,16 @@ class _UsernameField extends StatelessWidget {
       autofocus: true,
       autocorrect: false,
       enableSuggestions: false,
+      keyboardType: TextInputType.emailAddress,
       inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
+        FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9@]')),
         TextInputFormatter.withFunction(
           (oldValue, newValue) => newValue.copyWith(text: newValue.text.toLowerCase()),
         ),
       ],
       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: kBlack),
       decoration: InputDecoration(
-        prefixText: '@ ',
-        prefixStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: kTextGrey),
-        hintText: 'username',
+        hintText: 'raiyan@city',
         hintStyle: const TextStyle(color: kTextGrey, fontWeight: FontWeight.w400),
         filled: true,
         fillColor: kWhite,

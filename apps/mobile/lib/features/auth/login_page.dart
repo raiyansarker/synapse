@@ -48,11 +48,12 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _signIn() async {
-    final username = _usernameController.text.trim();
-    if (username.isEmpty) {
+    final address = _usernameController.text.trim();
+    final username = _accountPart(address);
+    if (username == null) {
       setState(() {
         _pin = '';
-        _error = 'Enter your username first.';
+        _error = 'Enter your full address, e.g. raiyan@city.';
       });
       return;
     }
@@ -66,9 +67,15 @@ class _LoginPageState extends State<LoginPage> {
     userNotifier.value = userNotifier.value.copyWith(
       name: _displayName(username),
       email: '$username@synapse.app',
-      virtualAddress: '$username@ucb',
+      virtualAddress: address,
     );
     authNotifier.value = true;
+  }
+
+  /// Returns the username part of `name@bank`, or null if malformed.
+  static String? _accountPart(String address) {
+    final match = RegExp(r'^([a-z0-9]{3,})@([a-z]+)$').firstMatch(address);
+    return match?.group(1);
   }
 
   static String _displayName(String username) {
@@ -90,10 +97,10 @@ class _LoginPageState extends State<LoginPage> {
                 const SizedBox(height: 36),
                 const AuthHeading(
                   title: 'Welcome back',
-                  subtitle: 'Sign in with your username and 5-digit PIN.',
+                  subtitle: 'Sign in with your UPI address and 5-digit PIN.',
                 ),
                 const SizedBox(height: 28),
-                _UsernameField(controller: _usernameController, enabled: !_busy),
+                _AddressField(controller: _usernameController, enabled: !_busy),
                 const SizedBox(height: 20),
                 PinSlots(length: 5, filled: _pin.length),
                 if (_error != null) ...[
@@ -145,11 +152,11 @@ class _LoginPageState extends State<LoginPage> {
   }
 }
 
-class _UsernameField extends StatelessWidget {
+class _AddressField extends StatelessWidget {
   final TextEditingController controller;
   final bool enabled;
 
-  const _UsernameField({required this.controller, required this.enabled});
+  const _AddressField({required this.controller, required this.enabled});
 
   @override
   Widget build(BuildContext context) {
@@ -159,18 +166,16 @@ class _UsernameField extends StatelessWidget {
       autofocus: true,
       autocorrect: false,
       enableSuggestions: false,
-      textInputAction: TextInputAction.done,
+      keyboardType: TextInputType.emailAddress,
       inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
+        FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9@]')),
         TextInputFormatter.withFunction(
           (oldValue, newValue) => newValue.copyWith(text: newValue.text.toLowerCase()),
         ),
       ],
       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: kBlack),
       decoration: InputDecoration(
-        prefixText: '@ ',
-        prefixStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: kTextGrey),
-        hintText: 'username',
+        hintText: 'raiyan@city',
         hintStyle: const TextStyle(color: kTextGrey, fontWeight: FontWeight.w400),
         filled: true,
         fillColor: kWhite,
