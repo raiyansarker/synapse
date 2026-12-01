@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import java.io.IOException;import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import synapse.bank.BankIdentity;
 import synapse.bank.account.Account;
 import synapse.bank.account.AccountRepository;
 import synapse.bank.account.dto.AccountResponse;
@@ -19,6 +20,7 @@ public class UserService {
   private final AccountRepository accounts;
   private final PasswordEncoder passwordEncoder;
   private final AvatarStorage avatars;
+  private final BankIdentity identity;
 
   @Transactional
   public UserResponse register(RegisterRequest request) {
@@ -59,13 +61,15 @@ public class UserService {
         .orElseThrow(() -> new NotFoundException("User not found", "No user exists with id " + id));
   }
 
-  private static UserResponse toResponse(User user) {
+  private UserResponse toResponse(User user) {
     Account account = user.getAccount();
     AccountResponse accountResponse =
         account == null
             ? null
             : new AccountResponse(
-                account.getVirtualAddress(), account.getBalance(), account.getStatus());
+                this.identity.address(account.getVirtualAddress()),
+                account.getBalance(),
+                account.getStatus());
     return new UserResponse(user.getId(), user.getUsername(), user.getRole(), accountResponse);
   }
 }

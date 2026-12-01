@@ -25,9 +25,17 @@ import org.springframework.context.annotation.Configuration;
 public class OpenApiConfig {
 
   @Bean
-  OpenAPI openAPI() {
+  OpenAPI openAPI(synapse.bank.BankIdentity identity) {
     return new OpenAPI()
-        .info(new Info().title("Bank").description("Synapse bank API").version("0.0.1"))
+        .info(
+            new Info()
+                .title(identity.name())
+                .description(
+                    "Synapse bank API — this instance is \""
+                        + identity.identifier()
+                        + "\"; addresses look like name@"
+                        + identity.identifier())
+                .version("0.0.1"))
         .components(
             new Components()
                 .addSecuritySchemes(

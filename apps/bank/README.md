@@ -2,7 +2,7 @@
 
 Spring Boot service. PostgreSQL settings live in `src/main/resources/application.yaml` and are filled from environment variables.
 
-Requires Java 25.
+Each deployment is one bank: set `BANK_IDENTIFIER` (e.g. `city`, `ucb`, `brac`) and `BANK_NAME`. Addresses at this bank look like `name@<identifier>`.
 
 ## Environment
 

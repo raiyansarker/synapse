@@ -19,6 +19,10 @@ spring:
           time_zone: UTC
 
 bank:
+  # This bank instance's identity — every deployment (city, ucb, brac, ...)
+  # sets its own. The identifier is the @domain of every local account.
+  identifier: ${BANK_IDENTIFIER:}
+  name: ${BANK_NAME:}
   push:
     # Path to the Firebase service-account JSON key file. Empty disables push.
     service-account: ${FIREBASE_SERVICE_ACCOUNT:}
