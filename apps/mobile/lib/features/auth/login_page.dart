@@ -8,10 +8,7 @@ import 'widgets/auth_scaffold.dart';
 import 'widgets/pin_pad.dart';
 
 // =============================================================================
-// LOGIN — UPI address + 5-digit PIN on the app's gradient canvas, keypad
-// docked in the sheet, auto-submits on the fifth digit. UI only for now:
-// the API call lands when the backend is deployed (replaces the mock
-// success below).
+// LOGIN PAGE
 // =============================================================================
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -67,7 +64,6 @@ class _LoginPageState extends State<LoginPage> {
     await Future<void>.delayed(const Duration(milliseconds: 800));
     if (!mounted) return;
 
-    // Mock success. Replace with the bank API call + basic auth session.
     mockUserPassword = _pin;
     userNotifier.value = userNotifier.value.copyWith(
       name: _displayName(username),
@@ -77,7 +73,6 @@ class _LoginPageState extends State<LoginPage> {
     authNotifier.value = true;
   }
 
-  /// Returns the username part of `name@bank`, or null if malformed.
   static String? _accountPart(String address) {
     final match = RegExp(r'^([a-z0-9]{3,})@([a-z]+)$').firstMatch(address);
     return match?.group(1);

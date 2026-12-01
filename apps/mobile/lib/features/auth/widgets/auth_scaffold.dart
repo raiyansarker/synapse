@@ -6,9 +6,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/state/app_state.dart';
 
 // =============================================================================
-// AUTH SHELL — the app's home canvas before you're in: the animated brand
-// gradient up top, and the white docked sheet (like the home activity panel)
-// holding the actual inputs.
+// AUTH SHELL
 // =============================================================================
 
 class AuthShell extends StatefulWidget {
@@ -179,7 +177,6 @@ class AuthWordmark extends StatelessWidget {
   }
 }
 
-/// Inline field error. Errors never apologize; they say what to fix.
 class AuthError extends StatelessWidget {
   final String message;
 

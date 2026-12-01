@@ -4,9 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../core/constants/app_colors.dart';
 
 // =============================================================================
-// PIN ENTRY — dots that pop as they fill, and a keypad that mirrors the
-// send-money AmountKeypad (same key metrics, same numerals) so signing in
-// feels like every other number entry in the app.
+// PIN ENTRY
 // =============================================================================
 
 class PinDots extends StatelessWidget {
@@ -47,7 +45,6 @@ class PinDots extends StatelessWidget {
   }
 }
 
-/// Docked numeric keypad. [onDigit] fires 0-9, [onBackspace] deletes.
 class PinPad extends StatelessWidget {
   final ValueChanged<String> onDigit;
   final VoidCallback onBackspace;

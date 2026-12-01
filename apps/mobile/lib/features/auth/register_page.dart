@@ -7,11 +7,7 @@ import 'widgets/auth_scaffold.dart';
 import 'widgets/pin_pad.dart';
 
 // =============================================================================
-// REGISTER — three steps on the app's gradient canvas: claim the UPI
-// address, create the PIN, confirm it. Mirrors the bank contract: the
-// username part is [a-z0-9]{3,}, the pin is 5 digits. UI only for now:
-// the POST /api/users call lands when the backend is deployed (replaces
-// the mock success below).
+// REGISTER PAGE
 // =============================================================================
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -98,7 +94,6 @@ class _RegisterPageState extends State<RegisterPage> {
     await Future<void>.delayed(const Duration(milliseconds: 800));
     if (!mounted) return;
 
-    // Mock success. Replace with POST /api/users {username, pin}.
     mockUserPassword = _pin;
     userNotifier.value = userNotifier.value.copyWith(
       name: username[0].toUpperCase() + username.substring(1),
@@ -108,7 +103,6 @@ class _RegisterPageState extends State<RegisterPage> {
     authNotifier.value = true;
   }
 
-  /// Returns the username part of `name@bank`, or null if malformed.
   static String? _accountPart(String address) {
     final match = RegExp(r'^([a-z0-9]{3,})@([a-z]+)$').firstMatch(address);
     return match?.group(1);

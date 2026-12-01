@@ -9,7 +9,6 @@ import 'login_page.dart';
 // =============================================================================
 // AUTH WRAPPER
 // =============================================================================
-// Set to false to re-enable the login flow when testing is finished.
 const bool _bypassLoginForTesting = true;
 
 class AuthWrapper extends StatefulWidget {
