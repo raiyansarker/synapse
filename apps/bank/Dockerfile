@@ -17,9 +17,9 @@ COPY apps/bank/src /build/apps/bank/src
 RUN ./gradlew --no-daemon bootJar && \
     cp "$(ls build/libs/*.jar | grep -v -- '-plain.jar' | head -n1)" /app.jar
 
-FROM eclipse-temurin:25-jre
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
-RUN useradd --system --uid 1001 spring && mkdir -p /app/data/avatars && chown -R spring:spring /app
+RUN adduser -D -H -u 1001 spring && mkdir -p /app/data/avatars && chown -R spring:spring /app
 COPY --from=build --chown=spring:spring /app.jar app.jar
 USER spring
 EXPOSE 9090
