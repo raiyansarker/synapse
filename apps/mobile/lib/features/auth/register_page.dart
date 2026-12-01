@@ -7,10 +7,11 @@ import 'widgets/auth_scaffold.dart';
 import 'widgets/pin_pad.dart';
 
 // =============================================================================
-// REGISTER — three steps: choose the handle, create the PIN, confirm it.
-// Mirrors the bank contract: username is [a-z0-9]+, pin is 5 digits.
-// UI only for now: the POST /api/users call lands when the backend is
-// deployed (replaces the mock success below).
+// REGISTER — three steps on the app's gradient canvas: claim the UPI
+// address, create the PIN, confirm it. Mirrors the bank contract: the
+// username part is [a-z0-9]{3,}, the pin is 5 digits. UI only for now:
+// the POST /api/users call lands when the backend is deployed (replaces
+// the mock success below).
 // =============================================================================
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -21,27 +22,29 @@ class RegisterPage extends StatefulWidget {
 class _RegisterPageState extends State<RegisterPage> {
   static const int _pinLength = 5;
 
-  final _usernameController = TextEditingController();
+  final _addressController = TextEditingController();
 
   String? _address;
   int _step = 0;
   String _pin = '';
   String _confirm = '';
+  bool _hasError = false;
   String? _error;
   bool _busy = false;
 
   @override
   void dispose() {
-    _usernameController.dispose();
+    _addressController.dispose();
     super.dispose();
   }
 
-  void _continueFromHandle() {
-    final address = _usernameController.text.trim();
+  void _continueFromAddress() {
+    final address = _addressController.text.trim();
     final username = _accountPart(address);
     if (username == null || username.length < 3) {
       setState(
-        () => _error = 'Use a full address like raiyan@city — at least 3 characters before the @.',
+        () => _error =
+            'Use a full address like raiyan@city — at least 3 characters before the @.',
       );
       return;
     }
@@ -52,15 +55,10 @@ class _RegisterPageState extends State<RegisterPage> {
     });
   }
 
-  /// Returns the username part of `name@bank`, or null if malformed.
-  static String? _accountPart(String address) {
-    final match = RegExp(r'^([a-z0-9]{3,})@([a-z]+)$').firstMatch(address);
-    return match?.group(1);
-  }
-
   void _onDigit(String digit) {
     if (_busy) return;
     setState(() {
+      _hasError = false;
       _error = null;
       if (_step == 1) {
         _pin += digit;
@@ -75,6 +73,7 @@ class _RegisterPageState extends State<RegisterPage> {
   void _onBackspace() {
     if (_busy) return;
     setState(() {
+      _hasError = false;
       _error = null;
       if (_step == 2 && _confirm.isNotEmpty) {
         _confirm = _confirm.substring(0, _confirm.length - 1);
@@ -88,6 +87,7 @@ class _RegisterPageState extends State<RegisterPage> {
     if (_confirm != _pin) {
       setState(() {
         _confirm = '';
+        _hasError = true;
         _error = 'PINs don\'t match. Enter it again.';
       });
       return;
@@ -108,86 +108,71 @@ class _RegisterPageState extends State<RegisterPage> {
     authNotifier.value = true;
   }
 
+  /// Returns the username part of `name@bank`, or null if malformed.
+  static String? _accountPart(String address) {
+    final match = RegExp(r'^([a-z0-9]{3,})@([a-z]+)$').firstMatch(address);
+    return match?.group(1);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return AuthScaffold(
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      IconButton(
-                        onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
-                        icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: kBlack),
-                      ),
-                      const SizedBox(width: 4),
-                      const AuthWordmark(),
-                    ],
-                  ),
-                  const SizedBox(height: 32),
-                  _StepDots(current: _step),
-                  const SizedBox(height: 16),
-                  AuthHeading(
-                    title: switch (_step) {
-                      0 => 'Claim your address',
-                      1 => 'Create a PIN',
-                      _ => 'Confirm your PIN',
-                    },
-                    subtitle: switch (_step) {
-                      0 => 'Your UPI address — it\'s how people pay you. Like raiyan@city.',
-                      1 => '5 digits. You\'ll use it every time you sign in.',
-                      _ => 'One more time, to be sure.',
-                    },
-                  ),
-                  const SizedBox(height: 28),
-                  if (_step == 0) ...[
-                    _AddressField(controller: _usernameController, enabled: !_busy),
-                    const SizedBox(height: 12),
-                    ValueListenableBuilder<TextEditingValue>(
-                      valueListenable: _usernameController,
-                      builder: (context, value, _) =>
-                          _HandlePreview(address: value.text.trim()),
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 12),
-                      AuthError(message: _error!),
-                    ],
-                    const SizedBox(height: 28),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 56,
-                      child: ElevatedButton(
-                        onPressed: _busy ? null : _continueFromHandle,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: kBlack,
-                          foregroundColor: kWhite,
-                          shape: const StadiumBorder(),
-                        ),
-                        child: const Text('Continue', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                      ),
-                    ),
-                  ] else ...[
-                    PinSlots(length: _pinLength, filled: _step == 1 ? _pin.length : _confirm.length),
-                    if (_error != null) ...[
-                      const SizedBox(height: 12),
-                      AuthError(message: _error!),
-                    ],
-                  ],
-                ],
+    final stepTitles = switch (_step) {
+      0 => 'Claim your address',
+      1 => 'Create a PIN',
+      _ => 'Confirm your PIN',
+    };
+    final stepSubtitles = switch (_step) {
+      0 => 'Your UPI address — it\'s how people pay you. Like raiyan@city.',
+      1 => '5 digits. You\'ll use it every time you sign in.',
+      _ => 'One more time, to be sure.',
+    };
+
+    return AuthShell(
+      title: stepTitles,
+      subtitle: stepSubtitles,
+      sheetChildren: [
+        _StepDots(current: _step),
+        const SizedBox(height: 24),
+        if (_step == 0) ...[
+          _AddressField(controller: _addressController, enabled: !_busy),
+          const SizedBox(height: 12),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _addressController,
+            builder: (context, value, _) => _AddressPreview(address: value.text.trim()),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            AuthError(message: _error!),
+          ],
+          const SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            height: 56,
+            child: ElevatedButton(
+              onPressed: _busy ? null : _continueFromAddress,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: kBlack,
+                foregroundColor: kWhite,
+                shape: const StadiumBorder(),
+                elevation: 0,
               ),
+              child: const Text('Continue', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             ),
           ),
-          if (_step != 0) ...[
-            PinPad(onDigit: _onDigit, onBackspace: _onBackspace),
-            const SizedBox(height: 8),
+        ] else ...[
+          PinDots(
+            length: _pinLength,
+            filled: _step == 1 ? _pin.length : _confirm.length,
+            hasError: _hasError,
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Center(child: AuthError(message: _error!)),
           ],
+          const SizedBox(height: 20),
+          PinPad(onDigit: _onDigit, onBackspace: _onBackspace),
         ],
-      ),
+      ],
     );
   }
 }
@@ -200,16 +185,21 @@ class _StepDots extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
       children: List.generate(3, (index) {
-        final done = index < current;
+        final active = index <= current;
         return AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          margin: const EdgeInsets.only(right: 6),
-          height: 6,
-          width: done || index == current ? 22 : 6,
+          margin: const EdgeInsets.symmetric(horizontal: 4),
+          height: 8,
+          width: active ? 24 : 8,
           decoration: BoxDecoration(
-            color: index <= current ? kBlack : const Color(0xFFD1D5DB),
-            borderRadius: BorderRadius.circular(3),
+            color: index < current
+                ? kBlack
+                : index == current
+                    ? kBlack.withValues(alpha: 0.35)
+                    : kTextGrey.withValues(alpha: 0.35),
+            borderRadius: BorderRadius.circular(4),
           ),
         );
       }),
@@ -217,10 +207,10 @@ class _StepDots extends StatelessWidget {
   }
 }
 
-class _HandlePreview extends StatelessWidget {
+class _AddressPreview extends StatelessWidget {
   final String address;
 
-  const _HandlePreview({required this.address});
+  const _AddressPreview({required this.address});
 
   @override
   Widget build(BuildContext context) {
@@ -228,7 +218,7 @@ class _HandlePreview extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: valid ? const Color(0xFFECFDF5) : kWhite,
+        color: valid ? const Color(0xFFECFDF5) : kBgGrey,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: valid ? const Color(0xFFA7F3D0) : Colors.transparent),
       ),
@@ -281,7 +271,7 @@ class _AddressField extends StatelessWidget {
         hintText: 'raiyan@city',
         hintStyle: const TextStyle(color: kTextGrey, fontWeight: FontWeight.w400),
         filled: true,
-        fillColor: kWhite,
+        fillColor: kBgGrey,
         contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),

@@ -8,9 +8,10 @@ import 'widgets/auth_scaffold.dart';
 import 'widgets/pin_pad.dart';
 
 // =============================================================================
-// LOGIN — username + 5-digit PIN on a docked keypad, auto-submits on the
-// fifth digit. UI only for now: the API call lands when the backend is
-// deployed (replaces the mock success below).
+// LOGIN — UPI address + 5-digit PIN on the app's gradient canvas, keypad
+// docked in the sheet, auto-submits on the fifth digit. UI only for now:
+// the API call lands when the backend is deployed (replaces the mock
+// success below).
 // =============================================================================
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -19,20 +20,22 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final _usernameController = TextEditingController();
+  final _addressController = TextEditingController();
   String _pin = '';
   bool _busy = false;
+  bool _hasError = false;
   String? _error;
 
   @override
   void dispose() {
-    _usernameController.dispose();
+    _addressController.dispose();
     super.dispose();
   }
 
   void _onDigit(String digit) {
     if (_busy || _pin.length >= 5) return;
     setState(() {
+      _hasError = false;
       _error = null;
       _pin += digit;
     });
@@ -42,17 +45,19 @@ class _LoginPageState extends State<LoginPage> {
   void _onBackspace() {
     if (_busy || _pin.isEmpty) return;
     setState(() {
+      _hasError = false;
       _error = null;
       _pin = _pin.substring(0, _pin.length - 1);
     });
   }
 
   Future<void> _signIn() async {
-    final address = _usernameController.text.trim();
+    final address = _addressController.text.trim();
     final username = _accountPart(address);
     if (username == null) {
       setState(() {
         _pin = '';
+        _hasError = true;
         _error = 'Enter your full address, e.g. raiyan@city.';
       });
       return;
@@ -85,69 +90,63 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    return AuthScaffold(
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const AuthWordmark(),
-                  const SizedBox(height: 36),
-                  const AuthHeading(
-                    title: 'Welcome back',
-                    subtitle: 'Sign in with your UPI address and 5-digit PIN.',
-                  ),
-                  const SizedBox(height: 28),
-                  _AddressField(controller: _usernameController, enabled: !_busy),
-                  const SizedBox(height: 20),
-                  PinSlots(length: 5, filled: _pin.length),
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    AuthError(message: _error!),
-                  ],
-                ],
-              ),
-            ),
+    return AuthShell(
+      title: 'Welcome back,',
+      subtitle: 'Sign in to continue.',
+      sheetChildren: [
+        const Text(
+          'UPI address',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.3,
+            color: kTextGrey,
           ),
-          PinPad(onDigit: _onDigit, onBackspace: _onBackspace),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 52,
-            child: Center(
-              child: _busy
-                  ? const SizedBox(
-                      height: 22,
-                      width: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: kBlack),
-                    )
-                  : TextButton(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(builder: (_) => const RegisterPage()),
-                      ),
-                      style: TextButton.styleFrom(foregroundColor: kTextGrey),
-                      child: const Text.rich(
-                        TextSpan(
-                          text: 'New here? ',
-                          children: [
-                            TextSpan(
-                              text: 'Create an account',
-                              style: TextStyle(
-                                color: kBlack,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                        style: TextStyle(fontSize: 14),
-                      ),
-                    ),
-            ),
-          ),
+        ),
+        const SizedBox(height: 8),
+        _AddressField(controller: _addressController, enabled: !_busy),
+        const SizedBox(height: 24),
+        PinDots(length: 5, filled: _pin.length, hasError: _hasError),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          Center(child: AuthError(message: _error!)),
         ],
-      ),
+        const SizedBox(height: 20),
+        PinPad(onDigit: _onDigit, onBackspace: _onBackspace),
+        const SizedBox(height: 16),
+        SizedBox(
+          height: 40,
+          child: Center(
+            child: _busy
+                ? const SizedBox(
+                    height: 22,
+                    width: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: kBlack),
+                  )
+                : TextButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => const RegisterPage()),
+                    ),
+                    style: TextButton.styleFrom(foregroundColor: kTextGrey),
+                    child: const Text.rich(
+                      TextSpan(
+                        text: 'New here? ',
+                        children: [
+                          TextSpan(
+                            text: 'Create an account',
+                            style: TextStyle(
+                              color: kBlack,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                      style: TextStyle(fontSize: 14),
+                    ),
+                  ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -178,7 +177,7 @@ class _AddressField extends StatelessWidget {
         hintText: 'raiyan@city',
         hintStyle: const TextStyle(color: kTextGrey, fontWeight: FontWeight.w400),
         filled: true,
-        fillColor: kWhite,
+        fillColor: kBgGrey,
         contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),

@@ -9,8 +9,8 @@ import 'login_page.dart';
 // =============================================================================
 // AUTH WRAPPER
 // =============================================================================
-// Set to true to skip the login flow when testing other screens.
-const bool _bypassLoginForTesting = false;
+// Set to false to re-enable the login flow when testing is finished.
+const bool _bypassLoginForTesting = true;
 
 class AuthWrapper extends StatefulWidget {
   const AuthWrapper({super.key});
@@ -30,9 +30,12 @@ class _AuthWrapperState extends State<AuthWrapper> {
   Future<void> _bootstrap() async {
     await loadStoredUserProfile();
 
-    // Demo: every launch starts at the login screen; the stored profile
-    // only fills in the details once signed in.
-    authNotifier.value = false;
+    if (_bypassLoginForTesting) {
+      authNotifier.value = true;
+    } else {
+      final email = userNotifier.value.email;
+      if (email.isNotEmpty) authNotifier.value = true;
+    }
 
     if (mounted) {
       setState(() => _isLoading = false);
