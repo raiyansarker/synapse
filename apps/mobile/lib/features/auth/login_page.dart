@@ -86,67 +86,67 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) {
     return AuthScaffold(
-      body: LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const AuthWordmark(),
-                const SizedBox(height: 36),
-                const AuthHeading(
-                  title: 'Welcome back',
-                  subtitle: 'Sign in with your UPI address and 5-digit PIN.',
-                ),
-                const SizedBox(height: 28),
-                _AddressField(controller: _usernameController, enabled: !_busy),
-                const SizedBox(height: 20),
-                PinSlots(length: 5, filled: _pin.length),
-                if (_error != null) ...[
-                  const SizedBox(height: 12),
-                  AuthError(message: _error!),
-                ],
-                SizedBox(height: 24),
-                const Spacer(),
-                PinPad(onDigit: _onDigit, onBackspace: _onBackspace),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 52,
-                  child: Center(
-                    child: _busy
-                        ? const SizedBox(
-                            height: 22,
-                            width: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: kBlack),
-                          )
-                        : TextButton(
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(builder: (_) => const RegisterPage()),
-                            ),
-                            style: TextButton.styleFrom(foregroundColor: kTextGrey),
-                            child: const Text.rich(
-                              TextSpan(
-                                text: 'New here? ',
-                                children: [
-                                  TextSpan(
-                                    text: 'Create an account',
-                                    style: TextStyle(
-                                      color: kBlack,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              style: TextStyle(fontSize: 14),
-                            ),
-                          ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const AuthWordmark(),
+                  const SizedBox(height: 36),
+                  const AuthHeading(
+                    title: 'Welcome back',
+                    subtitle: 'Sign in with your UPI address and 5-digit PIN.',
                   ),
-                ),
-              ],
+                  const SizedBox(height: 28),
+                  _AddressField(controller: _usernameController, enabled: !_busy),
+                  const SizedBox(height: 20),
+                  PinSlots(length: 5, filled: _pin.length),
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    AuthError(message: _error!),
+                  ],
+                ],
+              ),
             ),
           ),
-        ),
+          PinPad(onDigit: _onDigit, onBackspace: _onBackspace),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 52,
+            child: Center(
+              child: _busy
+                  ? const SizedBox(
+                      height: 22,
+                      width: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: kBlack),
+                    )
+                  : TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(builder: (_) => const RegisterPage()),
+                      ),
+                      style: TextButton.styleFrom(foregroundColor: kTextGrey),
+                      child: const Text.rich(
+                        TextSpan(
+                          text: 'New here? ',
+                          children: [
+                            TextSpan(
+                              text: 'Create an account',
+                              style: TextStyle(
+                                color: kBlack,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                        style: TextStyle(fontSize: 14),
+                      ),
+                    ),
+            ),
+          ),
+        ],
       ),
     );
   }

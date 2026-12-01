@@ -111,79 +111,82 @@ class _RegisterPageState extends State<RegisterPage> {
   @override
   Widget build(BuildContext context) {
     return AuthScaffold(
-      body: LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    IconButton(
-                      onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
-                      icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: kBlack),
-                    ),
-                    const SizedBox(width: 4),
-                    const AuthWordmark(),
-                  ],
-                ),
-                const SizedBox(height: 32),
-                _StepDots(current: _step),
-                const SizedBox(height: 16),
-                AuthHeading(
-                  title: switch (_step) {
-                    0 => 'Claim your address',
-                    1 => 'Create a PIN',
-                    _ => 'Confirm your PIN',
-                  },
-                  subtitle: switch (_step) {
-                    0 => 'Your UPI address — it\'s how people pay you. Like raiyan@city.',
-                    1 => '5 digits. You\'ll use it every time you sign in.',
-                    _ => 'One more time, to be sure.',
-                  },
-                ),
-                const SizedBox(height: 28),
-                if (_step == 0) ...[
-                  _AddressField(controller: _usernameController, enabled: !_busy),
-                  const SizedBox(height: 12),
-                  ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: _usernameController,
-                    builder: (context, value, _) =>
-                        _HandlePreview(address: value.text.trim()),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    AuthError(message: _error!),
-                  ],
-                  const SizedBox(height: 28),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 56,
-                    child: ElevatedButton(
-                      onPressed: _busy ? null : _continueFromHandle,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: kBlack,
-                        foregroundColor: kWhite,
-                        shape: const StadiumBorder(),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      IconButton(
+                        onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
+                        icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: kBlack),
                       ),
-                      child: const Text('Continue', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                    ),
+                      const SizedBox(width: 4),
+                      const AuthWordmark(),
+                    ],
                   ),
-                ] else ...[
-                  PinSlots(length: _pinLength, filled: _step == 1 ? _pin.length : _confirm.length),
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    AuthError(message: _error!),
-                  ],
+                  const SizedBox(height: 32),
+                  _StepDots(current: _step),
                   const SizedBox(height: 16),
-                  const Spacer(),
-                  PinPad(onDigit: _onDigit, onBackspace: _onBackspace),
+                  AuthHeading(
+                    title: switch (_step) {
+                      0 => 'Claim your address',
+                      1 => 'Create a PIN',
+                      _ => 'Confirm your PIN',
+                    },
+                    subtitle: switch (_step) {
+                      0 => 'Your UPI address — it\'s how people pay you. Like raiyan@city.',
+                      1 => '5 digits. You\'ll use it every time you sign in.',
+                      _ => 'One more time, to be sure.',
+                    },
+                  ),
+                  const SizedBox(height: 28),
+                  if (_step == 0) ...[
+                    _AddressField(controller: _usernameController, enabled: !_busy),
+                    const SizedBox(height: 12),
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _usernameController,
+                      builder: (context, value, _) =>
+                          _HandlePreview(address: value.text.trim()),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 12),
+                      AuthError(message: _error!),
+                    ],
+                    const SizedBox(height: 28),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 56,
+                      child: ElevatedButton(
+                        onPressed: _busy ? null : _continueFromHandle,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: kBlack,
+                          foregroundColor: kWhite,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: const Text('Continue', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                      ),
+                    ),
+                  ] else ...[
+                    PinSlots(length: _pinLength, filled: _step == 1 ? _pin.length : _confirm.length),
+                    if (_error != null) ...[
+                      const SizedBox(height: 12),
+                      AuthError(message: _error!),
+                    ],
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
-        ),
+          if (_step != 0) ...[
+            PinPad(onDigit: _onDigit, onBackspace: _onBackspace),
+            const SizedBox(height: 8),
+          ],
+        ],
       ),
     );
   }
