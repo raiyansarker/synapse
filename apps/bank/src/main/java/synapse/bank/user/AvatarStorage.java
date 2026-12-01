@@ -10,11 +10,6 @@ import org.springframework.stereotype.Service;
 import synapse.common.exception.BadRequestException;
 import synapse.common.exception.NotFoundException;
 
-/**
- * Stores avatars as files on local disk, one per user id. The directory is
- * configured with {@code AVATAR_STORAGE_DIR} and must be a persistent volume
- * in deployment (container filesystems are ephemeral).
- */
 @Service
 public class AvatarStorage {
 
@@ -47,7 +42,6 @@ public class AvatarStorage {
     }
   }
 
-  /** User ids are server-generated UUIDs, safe to use as filenames. */
   private Path path(String userId) {
     return this.root.resolve(userId);
   }

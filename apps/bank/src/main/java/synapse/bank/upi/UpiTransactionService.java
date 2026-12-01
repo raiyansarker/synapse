@@ -178,8 +178,6 @@ public class UpiTransactionService {
   }
 
   private Account account(String virtualAddress) {
-    // Another bank's address never matches a local account — bristy@ucb
-    // resolves only at ucb.
     if (!this.identity.owns(virtualAddress)) {
       return null;
     }

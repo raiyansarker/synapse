@@ -26,11 +26,6 @@ import synapse.bank.user.User;
 import synapse.bank.user.UserRepository;
 import synapse.common.exception.NotFoundException;
 
-/**
- * Registers the FCM device tokens of authenticated users and pushes notifications to them through
- * Firebase Cloud Messaging. Push is best-effort: the saved {@code Notification} row is the source
- * of truth, a failed send never fails the payment that produced it.
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -66,7 +61,6 @@ public class PushService {
     }
   }
 
-  /** Accepts a path to the service-account JSON file, or the JSON itself inline. */
   private GoogleCredentials credentials(String serviceAccount) throws IOException {
     if (serviceAccount.trim().startsWith("{")) {
       return GoogleCredentials.fromStream(
@@ -89,7 +83,6 @@ public class PushService {
     return new DeviceResponse(device.getId(), device.getPlatform(), device.getCreatedAt());
   }
 
-  /** Sends a push for a notification after the surrounding transaction commits. */
   public void sendAfterCommit(String userId, String title, String message) {
     if (!this.firebaseReady) {
       return;

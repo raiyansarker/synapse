@@ -3,11 +3,6 @@ package synapse.bank;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/**
- * The identity of this bank instance — identifier and display name from
- * configuration. Every deployed bank sets its own values (BANK_IDENTIFIER /
- * BANK_NAME), so city, ucb and brac run the same code as different banks.
- */
 @Component
 public class BankIdentity {
 
@@ -37,12 +32,10 @@ public class BankIdentity {
     return this.name;
   }
 
-  /** The full virtual address of a local username at this bank. */
   public String address(String username) {
     return username + "@" + this.identifier;
   }
 
-  /** True when the address belongs to this bank. */
   public boolean owns(String virtualAddress) {
     return this.identifier.equals(bankOf(virtualAddress));
   }
