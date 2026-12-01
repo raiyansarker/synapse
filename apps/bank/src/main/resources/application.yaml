@@ -18,6 +18,11 @@ spring:
         jdbc:
           time_zone: UTC
 
+bank:
+  push:
+    # Path to the Firebase service-account JSON key file. Empty disables push.
+    service-account: ${FIREBASE_SERVICE_ACCOUNT:}
+
 logging:
   level:
     com.zaxxer.hikari: WARN
