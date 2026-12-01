@@ -37,6 +37,8 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers("/docs", "/v3/api-docs", "/v3/api-docs/**")
                     .permitAll()
+                    .requestMatchers("/api/upi/**")
+                    .permitAll()
                     .anyRequest()
                     .authenticated())
         .httpBasic(Customizer.withDefaults())
