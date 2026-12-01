@@ -10,8 +10,10 @@ import com.google.firebase.messaging.Message;
 import com.google.firebase.messaging.MessagingErrorCode;
 import jakarta.annotation.PostConstruct;
 import jakarta.transaction.Transactional;
+import java.io.ByteArrayInputStream;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,11 +26,6 @@ import synapse.bank.user.User;
 import synapse.bank.user.UserRepository;
 import synapse.common.exception.NotFoundException;
 
-/**
- * Registers the FCM device tokens of authenticated users and pushes notifications to them through
- * Firebase Cloud Messaging. Push is best-effort: the saved {@code Notification} row is the source
- * of truth, a failed send never fails the payment that produced it.
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -50,10 +47,8 @@ public class PushService {
     }
     try {
       if (FirebaseApp.getApps().isEmpty()) {
-        FirebaseOptions options =
-            FirebaseOptions.builder()
-                .setCredentials(GoogleCredentials.fromStream(new FileInputStream(this.serviceAccount)))
-                .build();
+        GoogleCredentials credentials = this.credentials(this.serviceAccount);
+        FirebaseOptions options = FirebaseOptions.builder().setCredentials(credentials).build();
         FirebaseApp.initializeApp(options);
       }
       this.firebaseReady = true;
@@ -64,6 +59,14 @@ public class PushService {
           ex.getClass().getSimpleName(),
           ex.getMessage());
     }
+  }
+
+  private GoogleCredentials credentials(String serviceAccount) throws IOException {
+    if (serviceAccount.trim().startsWith("{")) {
+      return GoogleCredentials.fromStream(
+          new ByteArrayInputStream(serviceAccount.getBytes(StandardCharsets.UTF_8)));
+    }
+    return GoogleCredentials.fromStream(new FileInputStream(serviceAccount));
   }
 
   @Transactional
@@ -80,7 +83,6 @@ public class PushService {
     return new DeviceResponse(device.getId(), device.getPlatform(), device.getCreatedAt());
   }
 
-  /** Sends a push for a notification after the surrounding transaction commits. */
   public void sendAfterCommit(String userId, String title, String message) {
     if (!this.firebaseReady) {
       return;

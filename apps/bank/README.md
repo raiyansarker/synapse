@@ -2,7 +2,7 @@
 
 Spring Boot service. PostgreSQL settings live in `src/main/resources/application.yaml` and are filled from environment variables.
 
-Requires Java 25.
+Each deployment is one bank: set `BANK_IDENTIFIER` (e.g. `city`, `ucb`, `brac`) and `BANK_NAME`. Addresses at this bank look like `name@<identifier>`.
 
 ## Environment
 
@@ -19,7 +19,8 @@ cp .env.example .env
 | `SPRING_DATASOURCE_URL` | JDBC URL, including the database name |
 | `SPRING_DATASOURCE_USERNAME` | Database user |
 | `SPRING_DATASOURCE_PASSWORD` | Database password |
-| `FIREBASE_SERVICE_ACCOUNT` | Path to the Firebase service-account JSON key for push notifications. Leave empty to disable push. |
+| `FIREBASE_SERVICE_ACCOUNT` | Path to the Firebase service-account JSON key for push notifications — or the JSON itself inline (multiline). Leave empty to disable push. |
+| `AVATAR_STORAGE_DIR` | Directory for uploaded avatars. Mount a persistent volume here in deployment. |
 
 `application.yaml` references those names directly:
 

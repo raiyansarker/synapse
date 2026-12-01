@@ -67,7 +67,6 @@ public class DeviceToken {
         UUID.randomUUID().toString(), user, token, platform == null ? "android" : platform);
   }
 
-  /** Re-owns a token when a device registers again under another account. */
   void attach(User user) {
     this.user = user;
   }

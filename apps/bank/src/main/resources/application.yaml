@@ -19,9 +19,12 @@ spring:
           time_zone: UTC
 
 bank:
+  identifier: ${BANK_IDENTIFIER:}
+  name: ${BANK_NAME:}
   push:
-    # Path to the Firebase service-account JSON key file. Empty disables push.
     service-account: ${FIREBASE_SERVICE_ACCOUNT:}
+  storage:
+    avatars-dir: ${AVATAR_STORAGE_DIR:data/avatars}
 
 logging:
   level:

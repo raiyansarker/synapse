@@ -18,6 +18,7 @@ import synapse.bank.transaction.TransactionStatus;
 import synapse.bank.upi.dto.CreditRequest;
 import synapse.bank.upi.dto.OperationResponse;
 import synapse.bank.user.UserRepository;
+import synapse.bank.BankIdentity;
 import synapse.common.VirtualAddress;
 import synapse.common.exception.BadRequestException;
 import synapse.common.exception.ConflictException;
@@ -32,6 +33,7 @@ public class UpiTransactionService {
   private final LedgerRepository ledger;
   private final NotificationService notifications;
   private final UserRepository users;
+  private final BankIdentity identity;
 
   @Transactional
   public OperationResponse debit(String idempotencyKey) {
@@ -176,7 +178,12 @@ public class UpiTransactionService {
   }
 
   private Account account(String virtualAddress) {
-    return this.accounts.findByVirtualAddress(usernameOf(virtualAddress)).orElse(null);
+    if (!this.identity.owns(virtualAddress)) {
+      return null;
+    }
+    return this.accounts
+        .findByVirtualAddress(VirtualAddress.parse(virtualAddress).username())
+        .orElse(null);
   }
 
   private Account requireAccount(String virtualAddress) {
