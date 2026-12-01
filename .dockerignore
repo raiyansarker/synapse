@@ -1,0 +1,8 @@
+.git
+**/.env
+**/.env.*
+**/firebase-service-account*.json
+**/build
+**/bin
+**/.gradle
+apps/mobile

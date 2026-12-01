@@ -55,6 +55,18 @@ SPRING_DATASOURCE_USERNAME=<user>
 SPRING_DATASOURCE_PASSWORD=<password>
 ```
 
+## Docker
+
+Build from the repository root — the image build needs `libs/common`:
+
+```bash
+docker build -f apps/bank/Dockerfile -t synapse/bank .
+```
+
+Run with the same environment variables as `bootRun` (see Environment above).
+Avatars are written under `AVATAR_STORAGE_DIR` (default `data/avatars`) — mount
+a persistent volume there in deployment, the container filesystem is ephemeral.
+
 ## Run
 
 From this directory:
