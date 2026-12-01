@@ -30,12 +30,9 @@ class _AuthWrapperState extends State<AuthWrapper> {
   Future<void> _bootstrap() async {
     await loadStoredUserProfile();
 
-    if (_bypassLoginForTesting) {
-      authNotifier.value = true;
-    } else {
-      final email = userNotifier.value.email;
-      if (email.isNotEmpty) authNotifier.value = true;
-    }
+    // Demo: every launch starts at the login screen; the stored profile
+    // only fills in the details once signed in.
+    authNotifier.value = false;
 
     if (mounted) {
       setState(() => _isLoading = false);
