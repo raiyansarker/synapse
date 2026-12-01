@@ -10,8 +10,10 @@ import com.google.firebase.messaging.Message;
 import com.google.firebase.messaging.MessagingErrorCode;
 import jakarta.annotation.PostConstruct;
 import jakarta.transaction.Transactional;
+import java.io.ByteArrayInputStream;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -50,10 +52,8 @@ public class PushService {
     }
     try {
       if (FirebaseApp.getApps().isEmpty()) {
-        FirebaseOptions options =
-            FirebaseOptions.builder()
-                .setCredentials(GoogleCredentials.fromStream(new FileInputStream(this.serviceAccount)))
-                .build();
+        GoogleCredentials credentials = this.credentials(this.serviceAccount);
+        FirebaseOptions options = FirebaseOptions.builder().setCredentials(credentials).build();
         FirebaseApp.initializeApp(options);
       }
       this.firebaseReady = true;
@@ -64,6 +64,15 @@ public class PushService {
           ex.getClass().getSimpleName(),
           ex.getMessage());
     }
+  }
+
+  /** Accepts a path to the service-account JSON file, or the JSON itself inline. */
+  private GoogleCredentials credentials(String serviceAccount) throws IOException {
+    if (serviceAccount.trim().startsWith("{")) {
+      return GoogleCredentials.fromStream(
+          new ByteArrayInputStream(serviceAccount.getBytes(StandardCharsets.UTF_8)));
+    }
+    return GoogleCredentials.fromStream(new FileInputStream(serviceAccount));
   }
 
   @Transactional

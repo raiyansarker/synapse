@@ -19,7 +19,7 @@ cp .env.example .env
 | `SPRING_DATASOURCE_URL` | JDBC URL, including the database name |
 | `SPRING_DATASOURCE_USERNAME` | Database user |
 | `SPRING_DATASOURCE_PASSWORD` | Database password |
-| `FIREBASE_SERVICE_ACCOUNT` | Path to the Firebase service-account JSON key for push notifications. Leave empty to disable push. |
+| `FIREBASE_SERVICE_ACCOUNT` | Path to the Firebase service-account JSON key for push notifications — or the JSON itself inline (multiline). Leave empty to disable push. |
 
 `application.yaml` references those names directly:
 
