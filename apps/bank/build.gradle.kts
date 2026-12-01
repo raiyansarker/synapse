@@ -42,6 +42,8 @@ dependencies {
 tasks.withType<Test> {
     useJUnitPlatform()
     maxParallelForks = 1
+    environment("BANK_IDENTIFIER", "city")
+    environment("BANK_NAME", "City Bank")
 }
 
 tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") {
