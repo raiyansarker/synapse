@@ -1,7 +1,7 @@
 package synapse.bank.user;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import java.io.IOException;import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import synapse.bank.account.Account;
@@ -9,18 +9,16 @@ import synapse.bank.account.AccountRepository;
 import synapse.bank.account.dto.AccountResponse;
 import synapse.bank.user.dto.RegisterRequest;
 import synapse.bank.user.dto.UserResponse;
-import synapse.common.exception.BadRequestException;
 import synapse.common.exception.ConflictException;
 import synapse.common.exception.NotFoundException;
 
 @Service
 @RequiredArgsConstructor
 public class UserService {
-  private static final int MAX_AVATAR_BYTES = 2 * 1024 * 1024;
-
   private final UserRepository users;
   private final AccountRepository accounts;
   private final PasswordEncoder passwordEncoder;
+  private final AvatarStorage avatars;
 
   @Transactional
   public UserResponse register(RegisterRequest request) {
@@ -44,25 +42,15 @@ public class UserService {
   }
 
   @Transactional
-  public UserResponse updateAvatar(String id, byte[] avatar) {
-    if (avatar == null || avatar.length == 0) {
-      throw new BadRequestException("Avatar required", "Upload a non-empty image file.");
-    }
-    if (avatar.length > MAX_AVATAR_BYTES) {
-      throw new BadRequestException("Avatar too large", "Avatar must be at most 2 MB.");
-    }
+  public UserResponse updateAvatar(String id, byte[] avatar) throws IOException {
     User user = findUser(id);
-    user.updateAvatar(avatar);
-    this.users.save(user);
+    this.avatars.store(id, avatar);
     return toResponse(user);
   }
 
-  public byte[] getAvatar(String id) {
-    User user = findUser(id);
-    if (user.getAvatar() == null) {
-      throw new NotFoundException("Avatar not found", "User " + user.getUsername() + " has no avatar.");
-    }
-    return user.getAvatar();
+  public byte[] getAvatar(String id) throws IOException {
+    findUser(id);
+    return this.avatars.load(id);
   }
 
   private User findUser(String id) {

@@ -55,7 +55,7 @@ public class Users {
   public byte[] getAvatar(
       @PathVariable
       String id
-  ) {
+  ) throws IOException {
     return this.userService.getAvatar(id);
   }
 }

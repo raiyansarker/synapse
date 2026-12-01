@@ -20,6 +20,7 @@ cp .env.example .env
 | `SPRING_DATASOURCE_USERNAME` | Database user |
 | `SPRING_DATASOURCE_PASSWORD` | Database password |
 | `FIREBASE_SERVICE_ACCOUNT` | Path to the Firebase service-account JSON key for push notifications — or the JSON itself inline (multiline). Leave empty to disable push. |
+| `AVATAR_STORAGE_DIR` | Directory for uploaded avatars. Mount a persistent volume here in deployment. |
 
 `application.yaml` references those names directly:
 

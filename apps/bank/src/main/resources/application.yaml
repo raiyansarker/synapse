@@ -22,6 +22,9 @@ bank:
   push:
     # Path to the Firebase service-account JSON key file. Empty disables push.
     service-account: ${FIREBASE_SERVICE_ACCOUNT:}
+  storage:
+    # Directory for uploaded avatars. Mount a persistent volume here in deployment.
+    avatars-dir: ${AVATAR_STORAGE_DIR:data/avatars}
 
 logging:
   level:
