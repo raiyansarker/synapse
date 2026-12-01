@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
 import '../../core/constants/app_colors.dart';
 import '../../core/state/app_state.dart';
-import '../../models/user_state.dart';
+import 'register_page.dart';
+import 'widgets/auth_scaffold.dart';
+import 'widgets/pin_pad.dart';
 
 // =============================================================================
-// LOGIN PAGE
+// LOGIN — username + 5-digit PIN on a docked keypad, auto-submits on the
+// fifth digit. UI only for now: the API call lands when the backend is
+// deployed (replaces the mock success below).
 // =============================================================================
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -13,95 +19,121 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  bool _isLoading = false;
+  final _usernameController = TextEditingController();
+  String _pin = '';
+  bool _busy = false;
+  String? _error;
 
   @override
   void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
+    _usernameController.dispose();
     super.dispose();
   }
 
-  Future<void> _login() async {
-    final email = _emailController.text.trim();
-    final password = _passwordController.text;
+  void _onDigit(String digit) {
+    if (_busy || _pin.length >= 5) return;
+    setState(() {
+      _error = null;
+      _pin += digit;
+    });
+    if (_pin.length == 5) _signIn();
+  }
 
-    if (email.isEmpty || password.isEmpty || !email.contains('@')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter valid credentials')),
-      );
+  void _onBackspace() {
+    if (_busy || _pin.isEmpty) return;
+    setState(() {
+      _error = null;
+      _pin = _pin.substring(0, _pin.length - 1);
+    });
+  }
+
+  Future<void> _signIn() async {
+    final username = _usernameController.text.trim();
+    if (username.isEmpty) {
+      setState(() {
+        _pin = '';
+        _error = 'Enter your username first.';
+      });
       return;
     }
 
-    FocusScope.of(context).unfocus();
-    setState(() => _isLoading = true);
-    await Future.delayed(const Duration(seconds: 2));
-
+    setState(() => _busy = true);
+    await Future<void>.delayed(const Duration(milliseconds: 800));
     if (!mounted) return;
-    setState(() => _isLoading = false);
 
-    mockUserPassword = password;
-    final current = userNotifier.value;
-
-    userNotifier.value = UserState(
-      name: kHardcodedName,
-      email: email,
-      phone: current.phone,
-      virtualAddress: current.virtualAddress,
-      avatarPath: current.avatarPath,
+    // Mock success. Replace with the bank API call + basic auth session.
+    mockUserPassword = _pin;
+    userNotifier.value = userNotifier.value.copyWith(
+      name: _displayName(username),
+      email: '$username@synapse.app',
+      virtualAddress: '$username@ucb',
     );
     authNotifier.value = true;
   }
 
+  static String _displayName(String username) {
+    if (username.isEmpty) return username;
+    return username[0].toUpperCase() + username.substring(1);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: kBgGrey,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 30),
+    return AuthScaffold(
+      body: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  height: 90,
-                  width: 90,
-                  decoration: BoxDecoration(color: kBlack, borderRadius: BorderRadius.circular(24)),
-                  child: const Icon(Icons.account_balance, color: kWhite, size: 45),
+                const AuthWordmark(),
+                const SizedBox(height: 36),
+                const AuthHeading(
+                  title: 'Welcome back',
+                  subtitle: 'Sign in with your username and 5-digit PIN.',
                 ),
-                const SizedBox(height: 24),
-                const Text('Welcome Back', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: kBlack)),
+                const SizedBox(height: 28),
+                _UsernameField(controller: _usernameController, enabled: !_busy),
+                const SizedBox(height: 20),
+                PinSlots(length: 5, filled: _pin.length),
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  AuthError(message: _error!),
+                ],
+                SizedBox(height: 24),
+                const Spacer(),
+                PinPad(onDigit: _onDigit, onBackspace: _onBackspace),
                 const SizedBox(height: 8),
-                const Text('Sign in to continue', style: TextStyle(color: kTextGrey)),
-                const SizedBox(height: 40),
-                _LoginField(
-                  controller: _emailController,
-                  hint: 'Email Address',
-                  icon: Icons.email_outlined,
-                  keyboardType: TextInputType.emailAddress,
-                ),
-                const SizedBox(height: 16),
-                _LoginField(
-                  controller: _passwordController,
-                  hint: 'Password',
-                  icon: Icons.lock_outline,
-                  obscure: true,
-                ),
-                const SizedBox(height: 30),
                 SizedBox(
-                  width: double.infinity,
-                  height: 56,
-                  child: ElevatedButton(
-                    onPressed: _isLoading ? null : _login,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: kBlack,
-                      foregroundColor: kWhite,
-                    ),
-                    child: _isLoading
-                        ? const SizedBox(height: 24, width: 24, child: CircularProgressIndicator(color: kWhite, strokeWidth: 2))
-                        : const Text('Sign In', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  height: 52,
+                  child: Center(
+                    child: _busy
+                        ? const SizedBox(
+                            height: 22,
+                            width: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: kBlack),
+                          )
+                        : TextButton(
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(builder: (_) => const RegisterPage()),
+                            ),
+                            style: TextButton.styleFrom(foregroundColor: kTextGrey),
+                            child: const Text.rich(
+                              TextSpan(
+                                text: 'New here? ',
+                                children: [
+                                  TextSpan(
+                                    text: 'Create an account',
+                                    style: TextStyle(
+                                      color: kBlack,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              style: TextStyle(fontSize: 14),
+                            ),
+                          ),
                   ),
                 ),
               ],
@@ -113,50 +145,43 @@ class _LoginPageState extends State<LoginPage> {
   }
 }
 
-class _LoginField extends StatelessWidget {
+class _UsernameField extends StatelessWidget {
   final TextEditingController controller;
-  final String hint;
-  final IconData icon;
-  final TextInputType? keyboardType;
-  final bool obscure;
+  final bool enabled;
 
-  const _LoginField({
-    required this.controller,
-    required this.hint,
-    required this.icon,
-    this.keyboardType,
-    this.obscure = false,
-  });
+  const _UsernameField({required this.controller, required this.enabled});
 
   @override
   Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: Container(
-        decoration: BoxDecoration(
-          color: kWhite,
-          borderRadius: BorderRadius.circular(16),
+    return TextField(
+      controller: controller,
+      enabled: enabled,
+      autofocus: true,
+      autocorrect: false,
+      enableSuggestions: false,
+      textInputAction: TextInputAction.done,
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
+        TextInputFormatter.withFunction(
+          (oldValue, newValue) => newValue.copyWith(text: newValue.text.toLowerCase()),
         ),
-        child: Row(
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 20, right: 12),
-              child: Icon(icon, color: kTextGrey),
-            ),
-            Expanded(
-              child: TextField(
-                controller: controller,
-                keyboardType: keyboardType,
-                obscureText: obscure,
-                style: const TextStyle(color: kBlack, fontSize: 16),
-                decoration: InputDecoration(
-                  hintText: hint,
-                  hintStyle: const TextStyle(color: kTextGrey),
-                  border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 20),
-                ),
-              ),
-            ),
-          ],
+      ],
+      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: kBlack),
+      decoration: InputDecoration(
+        prefixText: '@ ',
+        prefixStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: kTextGrey),
+        hintText: 'username',
+        hintStyle: const TextStyle(color: kTextGrey, fontWeight: FontWeight.w400),
+        filled: true,
+        fillColor: kWhite,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: kBlack, width: 1.5),
         ),
       ),
     );
