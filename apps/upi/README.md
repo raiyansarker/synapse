@@ -67,6 +67,17 @@ SPRING_DATASOURCE_USERNAME=<user>
 SPRING_DATASOURCE_PASSWORD=<password>
 ```
 
+## Docker
+
+Build from the repository root — the image build needs `libs/common`:
+
+```bash
+docker build -f apps/upi/Dockerfile -t synapse/upi .
+```
+
+Run with the same environment variables as `bootRun` (see Environment above).
+Real bank calls need `upi.<op>.mock=false` and reachable bank base URLs.
+
 ## Run
 
 From this directory:
