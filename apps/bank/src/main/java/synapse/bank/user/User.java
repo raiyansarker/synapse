@@ -22,7 +22,8 @@ import synapse.bank.account.Account;
 @EntityListeners(AuditingEntityListener.class)
 @Getter
 public class User {
-  private static final Pattern USERNAME = Pattern.compile("[a-z0-9]+");
+  public static final String USERNAME_PATTERN = "[a-z0-9]{1,64}";
+  private static final Pattern USERNAME = Pattern.compile(USERNAME_PATTERN);
 
   @Id
   @Column(nullable = false, updatable = false, length = 36)
@@ -36,6 +37,12 @@ public class User {
 
   @Column(nullable = false, length = 32)
   private Role role;
+
+  @Column(unique = true, length = 36)
+  private String token;
+
+  @Column(name = "token_expires_at")
+  private Instant tokenExpiresAt;
 
   @OneToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "account_id", unique = true)
@@ -73,6 +80,16 @@ public class User {
       throw new IllegalArgumentException("role is required");
     }
     return new User(UUID.randomUUID().toString(), username, encodedPin, role);
+  }
+
+  public void startSession(String token, Instant expiresAt) {
+    this.token = token;
+    this.tokenExpiresAt = expiresAt;
+  }
+
+  public void endSession() {
+    this.token = null;
+    this.tokenExpiresAt = null;
   }
 
   public void assignAccount(Account account) {
