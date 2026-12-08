@@ -23,7 +23,18 @@ String mockUserPassword = 'password';
 // --- DYNAMIC DATA NOTIFIERS ---
 final ValueNotifier<List<Tx>> transactionsNotifier = ValueNotifier<List<Tx>>([]);
 
-final ValueNotifier<double> balanceNotifier = ValueNotifier(84250.80);
+final ValueNotifier<double> balanceNotifier = ValueNotifier(0);
+
+/// True until the wallet has read the account once. Screens show skeletons, not
+/// an invented balance or name, until this drops to false.
+final ValueNotifier<bool> walletLoadingNotifier = ValueNotifier(true);
+
+/// True while the first page of payments is being read.
+final ValueNotifier<bool> transactionsLoadingNotifier = ValueNotifier(true);
+
+/// True when the last read of the list failed. "Could not reach the bank" is
+/// not the same statement as "you have no payments", so they look different.
+final ValueNotifier<bool> transactionsFailedNotifier = ValueNotifier(false);
 
 // --- LOAN STATE ---
 final ValueNotifier<double> loanNotifier = ValueNotifier(0.0);
