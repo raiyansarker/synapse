@@ -3,46 +3,110 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/auth/auth_service.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/network/api_client.dart';
+import '../../core/transactions/payment_service.dart';
+import '../../core/user/profile_service.dart';
 import '../../core/utils/formatters.dart';
 import '../send/widgets/transfer_flow_ui.dart';
 import 'success_page.dart';
 import 'widgets/transfer_status_layout.dart';
 
+/// Follows a payment through the UPI switch until it settles.
+///
+/// A `POST /api/pay` only means the switch accepted the instruction; the money
+/// moves in the banks afterwards. So the screen polls the switch's own state for
+/// this key and shows where the payment actually is, instead of a timer that
+/// pretends to know.
 class TransferProcessingPage extends StatefulWidget {
   final double amount;
   final String recipientName;
   final String virtualAddress;
   final String? avatarUrl;
 
+  /// Key returned by the switch; also the bank's own key for the payment.
+  final String idempotencyKey;
+
+  /// Injectable for tests; the app uses the shared service.
+  final PaymentService? payments;
+
   const TransferProcessingPage({
     super.key,
     required this.amount,
     required this.recipientName,
     required this.virtualAddress,
+    required this.idempotencyKey,
     this.avatarUrl,
+    this.payments,
   });
 
   @override
   State<TransferProcessingPage> createState() => _TransferProcessingPageState();
 }
 
-class _TransferProcessingPageState extends State<TransferProcessingPage> with SingleTickerProviderStateMixin {
-  static const _delay = Duration(milliseconds: 2400);
+class _TransferProcessingPageState extends State<TransferProcessingPage> {
+  late final PaymentService _payments =
+      widget.payments ?? sharedPaymentService;
 
-  late final AnimationController _progress;
+  PayState _state = PayState.accepted;
+  String? _error;
+  bool _settled = false;
   Timer? _navTimer;
 
   @override
   void initState() {
     super.initState();
-    _progress = AnimationController(vsync: this, duration: _delay)..forward();
-    _navTimer = Timer(_delay, _finish);
+    _follow();
   }
 
-  void _finish() {
-    if (!mounted) return;
-    HapticFeedback.lightImpact();
+  Future<void> _follow() async {
+    try {
+      final settled = await _payments.awaitCompletion(
+        widget.idempotencyKey,
+        onProgress: (state) {
+          if (mounted) setState(() => _state = state);
+        },
+      );
+      if (!mounted) return;
+      if (settled.isSuccess) {
+        await _refreshBalance();
+        if (!mounted) return;
+        HapticFeedback.lightImpact();
+        _goToSuccess();
+        return;
+      }
+      setState(() {
+        _settled = true;
+        _state = settled;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _settled = true;
+        _error = error.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _settled = true;
+        _error = 'Lost contact with the switch. The payment may still settle.';
+      });
+    }
+  }
+
+  /// The balance is the bank's number, not ours: ask for it once the money has
+  /// actually moved.
+  Future<void> _refreshBalance() async {
+    try {
+      final user = await sharedProfileService.refresh();
+      if (user != null) AuthService.applyAccountToAppState(user);
+    } catch (_) {
+      // Offline: the next screen shows the cached balance.
+    }
+  }
+
+  void _goToSuccess() {
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
@@ -59,39 +123,70 @@ class _TransferProcessingPageState extends State<TransferProcessingPage> with Si
   @override
   void dispose() {
     _navTimer?.cancel();
-    _progress.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final failed = _settled && (_error != null || !_state.isSuccess);
+    final headline = failed ? 'Payment not completed' : 'Sending money';
+    final subheadline = _error ?? _state.progressLabel;
+
     return PopScope(
       canPop: false,
-      child: AnimatedBuilder(
-        animation: _progress,
-        builder: (context, _) {
-          return TransferStatusLayout(
-            statusVisual: SizedBox(
-              width: 72,
-              height: 72,
-              child: CircularProgressIndicator(
-                value: _progress.value,
-                strokeWidth: 3,
-                color: kBlack,
-                backgroundColor: const Color(0xFFE5E7EB),
-              ),
-            ),
-            headline: 'Sending money',
-            subheadline: 'Your transfer is being processed',
-            recipientName: widget.recipientName,
-            virtualAddress: widget.virtualAddress,
-            avatarUrl: widget.avatarUrl,
-            detailRows: [
-              const FlowReceiptRow(label: 'Status', value: 'Processing', valueColor: kTransferInk),
-              FlowReceiptRow(label: 'Amount', value: formatMoney(widget.amount)),
-            ],
-          );
-        },
+      child: TransferStatusLayout(
+        statusVisual: SizedBox(
+          width: 72,
+          height: 72,
+          child: failed
+              ? const Icon(
+                  Icons.error_outline_rounded,
+                  size: 56,
+                  color: Color(0xFFEF4444),
+                )
+              : const CircularProgressIndicator(
+                  strokeWidth: 3,
+                  color: kBlack,
+                  backgroundColor: Color(0xFFE5E7EB),
+                ),
+        ),
+        headline: headline,
+        subheadline: subheadline,
+        recipientName: widget.recipientName,
+        virtualAddress: widget.virtualAddress,
+        avatarUrl: widget.avatarUrl,
+        detailRows: [
+          FlowReceiptRow(
+            label: 'Status',
+            value: _state.progressLabel,
+            valueColor: failed ? const Color(0xFFEF4444) : kTransferInk,
+          ),
+          FlowReceiptRow(label: 'Amount', value: formatMoney(widget.amount)),
+        ],
+        bottom: failed
+            ? Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: SizedBox(
+                  height: 52,
+                  child: TextButton(
+                    onPressed: () {
+                      Navigator.of(context).popUntil((route) => route.isFirst);
+                    },
+                    style: TextButton.styleFrom(
+                      backgroundColor: kBlack,
+                      foregroundColor: kWhite,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(26),
+                      ),
+                    ),
+                    child: const Text(
+                      'Back to home',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+              )
+            : null,
       ),
     );
   }

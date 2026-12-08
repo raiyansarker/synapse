@@ -5,6 +5,12 @@ import '../models/transaction.dart';
 // =============================================================================
 // TRANSACTION SERVICE
 // =============================================================================
+/// Adds a real payment to the list without touching the balance: the number on
+/// screen comes from the bank, so the app must not adjust it by hand.
+void recordTransaction(Tx tx) {
+  transactionsNotifier.value = [tx, ...transactionsNotifier.value];
+}
+
 void addTransaction(Tx tx) {
   transactionsNotifier.value = [tx, ...transactionsNotifier.value];
   if (tx.isIncome) {
