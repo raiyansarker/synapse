@@ -14,6 +14,10 @@ class BankApp {
   /// Bank handle used by the API and in handles like `raiyan@brac`.
   final String handle;
 
+  /// Root URL of the UPI switch: payments between banks go through it, not
+  /// through [apiBaseUrl]. One switch serves every bank in the network.
+  final String switchBaseUrl;
+
   /// Root URL of this bank's API. Auth and the wallet read from it.
   final String apiBaseUrl;
 
@@ -24,6 +28,7 @@ class BankApp {
     required this.name,
     required this.handle,
     required this.apiBaseUrl,
+    required this.switchBaseUrl,
     required this.primaryColor,
   });
 }
@@ -32,6 +37,7 @@ const BankApp kBracBank = BankApp(
   name: 'BRAC Bank',
   handle: 'brac',
   apiBaseUrl: 'https://brac.synapse.raiyansarker.com/',
+  switchBaseUrl: 'https://upi.synapse.raiyansarker.com/',
   primaryColor: Color(0xFFEAEAE8),
 );
 
@@ -39,6 +45,7 @@ const BankApp kCityBank = BankApp(
   name: 'City Bank',
   handle: 'city',
   apiBaseUrl: 'https://city.synapse.raiyansarker.com/',
+  switchBaseUrl: 'https://upi.synapse.raiyansarker.com/',
   primaryColor: Color(0xFFEAEAE8),
 );
 
