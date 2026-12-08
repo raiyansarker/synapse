@@ -1,164 +1,165 @@
 import 'package:flutter/material.dart';
-import '../../core/constants/app_colors.dart';
+import 'package:flutter/services.dart';
+
+import '../../core/auth/auth_service.dart';
+import '../../core/config/bank_app.dart';
+import '../../core/network/api_client.dart';
 import '../../core/state/app_state.dart';
-import '../../models/user_state.dart';
+import 'forgot_pin_page.dart';
+import 'register_page.dart';
+import 'widgets/auth_actions.dart';
+import 'widgets/auth_field.dart';
+import 'widgets/auth_message.dart';
+import 'widgets/auth_page_scaffold.dart';
 
 // =============================================================================
-// LOGIN PAGE
+// LOGIN
 // =============================================================================
+// White canvas, brand mark, one big centred title, grey capsules, one ink pill.
+// Nothing animates and the widget tree never changes with the keyboard (only
+// spacing does), so focus is never dropped while typing.
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+  final AuthService? authService;
+
+  const LoginPage({super.key, this.authService});
+
   @override
   State<LoginPage> createState() => _LoginPageState();
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  bool _isLoading = false;
+  final _username = TextEditingController();
+  final _pin = TextEditingController();
+  final _pinFocus = FocusNode();
+
+  late final AuthService _auth = widget.authService ?? sharedAuthService;
+
+  bool _busy = false;
+  String? _error;
 
   @override
   void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
+    _username.dispose();
+    _pin.dispose();
+    _pinFocus.dispose();
     super.dispose();
   }
 
   Future<void> _login() async {
-    final email = _emailController.text.trim();
-    final password = _passwordController.text;
+    final username = _username.text.trim();
+    final pin = _pin.text;
 
-    if (email.isEmpty || password.isEmpty || !email.contains('@')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter valid credentials')),
+    if (username.isEmpty) {
+      setState(() => _error = 'Enter your username.');
+      return;
+    }
+    if (!AuthService.usernamePattern.hasMatch(username)) {
+      setState(
+        () => _error = 'Usernames use lowercase letters and numbers only.',
+      );
+      return;
+    }
+    if (!AuthService.pinPattern.hasMatch(pin)) {
+      setState(
+        () => _error = 'Your PIN is the five digits you registered with.',
       );
       return;
     }
 
     FocusScope.of(context).unfocus();
-    setState(() => _isLoading = true);
-    await Future.delayed(const Duration(seconds: 2));
+    setState(() {
+      _error = null;
+      _busy = true;
+    });
 
-    if (!mounted) return;
-    setState(() => _isLoading = false);
-
-    mockUserPassword = password;
-    final current = userNotifier.value;
-
-    userNotifier.value = UserState(
-      name: kHardcodedName,
-      email: email,
-      phone: current.phone,
-      virtualAddress: current.virtualAddress,
-      avatarPath: current.avatarPath,
-    );
-    authNotifier.value = true;
+    try {
+      final user = await _auth.login(username: username, pin: pin);
+      if (!mounted) return;
+      AuthService.applyToAppState(user);
+      setState(() => _busy = false);
+      authNotifier.value = true;
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = error.isAuthFailure ? 'Wrong username or PIN.' : error.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'Could not sign in. Try again.';
+      });
+    }
   }
+
+  void _push(Widget page) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: kBgGrey,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 30),
-            child: Column(
-              children: [
-                Container(
-                  height: 90,
-                  width: 90,
-                  decoration: BoxDecoration(color: kBlack, borderRadius: BorderRadius.circular(24)),
-                  child: const Icon(Icons.account_balance, color: kWhite, size: 45),
-                ),
-                const SizedBox(height: 24),
-                const Text('Welcome Back', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: kBlack)),
-                const SizedBox(height: 8),
-                const Text('Sign in to continue', style: TextStyle(color: kTextGrey)),
-                const SizedBox(height: 40),
-                _LoginField(
-                  controller: _emailController,
-                  hint: 'Email Address',
-                  icon: Icons.email_outlined,
-                  keyboardType: TextInputType.emailAddress,
-                ),
-                const SizedBox(height: 16),
-                _LoginField(
-                  controller: _passwordController,
-                  hint: 'Password',
-                  icon: Icons.lock_outline,
-                  obscure: true,
-                ),
-                const SizedBox(height: 30),
-                SizedBox(
-                  width: double.infinity,
-                  height: 56,
-                  child: ElevatedButton(
-                    onPressed: _isLoading ? null : _login,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: kBlack,
-                      foregroundColor: kWhite,
-                    ),
-                    child: _isLoading
-                        ? const SizedBox(height: 24, width: 24, child: CircularProgressIndicator(color: kWhite, strokeWidth: 2))
-                        : const Text('Sign In', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  ),
-                ),
-              ],
-            ),
+    return AuthPageScaffold(
+      showBack: false,
+      title: 'Welcome back',
+      subtitle:
+          'Sign in to your ${kBankApp.name} account with your username and PIN.',
+      children: [
+        AuthField(
+          controller: _username,
+          hint: 'Username',
+          enabled: !_busy,
+          autofillHints: const [AutofillHints.username],
+          // Sign in keeps whatever is typed: a bad pattern is reported as a
+          // message instead of the field silently eating characters.
+          inputFormatters: [LengthLimitingTextInputFormatter(24)],
+          onSubmitted: (_) => _pinFocus.requestFocus(),
+        ),
+        const SizedBox(height: 12),
+        AuthField(
+          controller: _pin,
+          hint: 'PIN',
+          obscure: true,
+          enabled: !_busy,
+          focusNode: _pinFocus,
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.done,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(5),
+          ],
+          onSubmitted: (_) => _login(),
+        ),
+        AuthMessage(message: _error),
+        const SizedBox(height: 22),
+        AuthPrimaryButton(label: 'Log in', busy: _busy, onPressed: _login),
+        const SizedBox(height: 22),
+        Center(
+          child: AuthLink(
+            label: 'Forgot PIN?',
+            onPressed: _busy ? null : () => _push(const ForgotPinPage()),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _LoginField extends StatelessWidget {
-  final TextEditingController controller;
-  final String hint;
-  final IconData icon;
-  final TextInputType? keyboardType;
-  final bool obscure;
-
-  const _LoginField({
-    required this.controller,
-    required this.hint,
-    required this.icon,
-    this.keyboardType,
-    this.obscure = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: Container(
-        decoration: BoxDecoration(
-          color: kWhite,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Row(
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 20, right: 12),
-              child: Icon(icon, color: kTextGrey),
-            ),
-            Expanded(
-              child: TextField(
-                controller: controller,
-                keyboardType: keyboardType,
-                obscureText: obscure,
-                style: const TextStyle(color: kBlack, fontSize: 16),
-                decoration: InputDecoration(
-                  hintText: hint,
-                  hintStyle: const TextStyle(color: kTextGrey),
-                  border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 20),
-                ),
+        const SizedBox(height: 10),
+        Center(
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'New to ${kBankApp.name}?',
+                style: const TextStyle(fontSize: 14, color: AuthPalette.muted),
               ),
-            ),
-          ],
+              AuthLink(
+                label: 'Create account',
+                onPressed: _busy
+                    ? null
+                    : () =>
+                          _push(RegisterPage(authService: widget.authService)),
+              ),
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }
