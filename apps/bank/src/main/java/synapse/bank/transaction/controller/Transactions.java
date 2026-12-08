@@ -1,6 +1,7 @@
 package synapse.bank.transaction.controller;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,8 +19,10 @@ public class Transactions {
   @GetMapping("/{idempotencyKey}")
   public TransactionView transaction(
       @PathVariable
-      String idempotencyKey
+      String idempotencyKey,
+
+      Authentication authentication
   ) {
-    return this.transactionService.view(idempotencyKey);
+    return this.transactionService.view(idempotencyKey, authentication);
   }
 }
