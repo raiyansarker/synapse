@@ -35,8 +35,20 @@ const BankApp kBracBank = BankApp(
   primaryColor: Color(0xFFEAEAE8),
 );
 
-/// The app this build ships as. Swap for another entry to build that bank.
-const BankApp kBankApp = kBracBank;
+const BankApp kCityBank = BankApp(
+  name: 'City Bank',
+  handle: 'city',
+  apiBaseUrl: 'https://city.synapse.raiyansarker.com/',
+  primaryColor: Color(0xFFEAEAE8),
+);
 
 /// Every configured app, for pickers and build tooling.
-const List<BankApp> kBankApps = [kBracBank];
+const List<BankApp> kBankApps = [kBracBank, kCityBank];
+
+/// Which app this build is: `--dart-define=BANK=city`, paired with the Gradle
+/// flag `-Pbank=city` (which sets the bundle-id suffix and launcher name). A
+/// plain build stays BRAC Bank with the original id.
+const String kBankHandle = String.fromEnvironment('BANK', defaultValue: 'brac');
+
+/// The app this build ships as.
+const BankApp kBankApp = kBankHandle == 'city' ? kCityBank : kBracBank;
