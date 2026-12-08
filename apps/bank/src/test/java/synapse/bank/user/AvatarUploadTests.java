@@ -61,7 +61,7 @@ class AvatarUploadTests {
         multipart("/api/users/me/avatar")
             .file(
                 new MockMultipartFile(
-                    "file", "big.png", "image/png", new byte[3 * 1024 * 1024]))
+                    "file", "big.png", "image/png", new byte[11 * 1024 * 1024]))
             .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
             .with(
                 call -> {
@@ -69,7 +69,7 @@ class AvatarUploadTests {
                   return call;
                 });
 
-    // Tomcat answers 413 before the request reaches us; the storage's own 2 MB
+    // Tomcat answers 413 before the request reaches us; the storage's own 10 MB
     // check answers 400. Either way the reader is told what happened, which is
     // the point: this used to be an opaque "unexpected error".
     this.mvc

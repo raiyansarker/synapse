@@ -13,7 +13,7 @@ import synapse.common.exception.NotFoundException;
 @Service
 public class AvatarStorage {
 
-  private static final int MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+  private static final int MAX_AVATAR_BYTES = 10 * 1024 * 1024;
 
   private final Path root;
 
@@ -26,7 +26,7 @@ public class AvatarStorage {
       throw new BadRequestException("Avatar required", "Upload a non-empty image file.");
     }
     if (avatar.length > MAX_AVATAR_BYTES) {
-      throw new BadRequestException("Avatar too large", "Avatar must be at most 2 MB.");
+      throw new BadRequestException("Avatar too large", "Avatar must be at most 10 MB.");
     }
     Files.createDirectories(this.root);
     Path temp = Files.createTempFile(this.root, userId + "-", ".tmp");

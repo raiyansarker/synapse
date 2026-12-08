@@ -62,7 +62,7 @@ public class HttpExceptionHandler {
       return build(
           HttpStatus.PAYLOAD_TOO_LARGE,
           "Photo too large",
-          "Pick an image under 2 MB. A phone photo usually needs shrinking first.",
+          "Pick an image under 10 MB.",
           List.of());
     }
 
