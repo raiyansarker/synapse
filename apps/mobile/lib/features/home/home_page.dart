@@ -43,6 +43,63 @@ class _HomePageState extends State<HomePage> with SingleTickerProviderStateMixin
     super.dispose();
   }
 
+  /// The bank's number, split so the decimals sit in the muted colour.
+  Widget _balance(AppBrandPalette brand) {
+    return ValueListenableBuilder<double>(
+      valueListenable: balanceNotifier,
+      builder: (context, balance, _) {
+        final formatted = formatMoney(balance);
+        String symbol = '';
+        String numberStr = formatted;
+        if (formatted.isNotEmpty && !RegExp(r'[0-9\-]').hasMatch(formatted[0])) {
+          symbol = formatted[0];
+          numberStr = formatted.substring(1);
+        }
+        final dotIndex = numberStr.lastIndexOf('.');
+        final mainPart = dotIndex != -1 ? numberStr.substring(0, dotIndex) : numberStr;
+        final decimalPart = dotIndex != -1 ? numberStr.substring(dotIndex) : '';
+
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            if (symbol.isNotEmpty) ...[
+              Text(
+                symbol,
+                style: TextStyle(
+                  color: brand.heroMutedColor,
+                  fontSize: 26,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Text(
+              mainPart,
+              style: TextStyle(
+                color: brand.heroTitleColor,
+                fontSize: 38,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -1.0,
+              ),
+            ),
+            if (decimalPart.isNotEmpty)
+              Text(
+                decimalPart,
+                style: TextStyle(
+                  color: brand.heroMutedColor,
+                  fontSize: 38,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -1.0,
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -143,59 +200,7 @@ class _HomePageState extends State<HomePage> with SingleTickerProviderStateMixin
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
                       child: Center(
-                        child: ValueListenableBuilder<double>(
-                          valueListenable: balanceNotifier,
-                          builder: (context, balance, _) {
-                            final formatted = formatMoney(balance);
-                            String symbol = '';
-                            String numberStr = formatted;
-                            if (formatted.isNotEmpty && !RegExp(r'[0-9\-]').hasMatch(formatted[0])) {
-                              symbol = formatted[0];
-                              numberStr = formatted.substring(1);
-                            }
-                            final dotIndex = numberStr.lastIndexOf('.');
-                            final mainPart = dotIndex != -1 ? numberStr.substring(0, dotIndex) : numberStr;
-                            final decimalPart = dotIndex != -1 ? numberStr.substring(dotIndex) : '';
-
-                            return Row(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.baseline,
-                              textBaseline: TextBaseline.alphabetic,
-                              children: [
-                                if (symbol.isNotEmpty) ...[
-                                  Text(
-                                    symbol,
-                                    style: TextStyle(
-                                      color: brand.heroMutedColor,
-                                      fontSize: 26,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                ],
-                                Text(
-                                  mainPart,
-                                  style: TextStyle(
-                                    color: brand.heroTitleColor,
-                                    fontSize: 38,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: -1.0,
-                                  ),
-                                ),
-                                if (decimalPart.isNotEmpty)
-                                  Text(
-                                    decimalPart,
-                                    style: TextStyle(
-                                      color: brand.heroMutedColor,
-                                      fontSize: 38,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: -1.0,
-                                    ),
-                                  ),
-                              ],
-                            );
-                          },
-                        ),
+                        child: _balance(brand),
                       ),
                     ),
                     const SizedBox(height: 20),

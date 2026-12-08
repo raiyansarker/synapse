@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/state/app_state.dart';
+import '../../../core/transactions/transaction_history.dart';
 import '../../../core/state/wallet_refresh.dart';
-import '../../../models/transaction.dart';
+import '../../../core/widgets/load_failed_state.dart';
 import '../../transactions/widgets/transaction_list_content.dart';
 
 /// Full-width squircle sheet: no scroll; shows only rows that fit on screen.
@@ -72,9 +73,30 @@ class HomeActivityPanel extends StatelessWidget {
                     onRefresh: refreshWallet,
                     color: const Color(0xFF2563EB),
                     backgroundColor: Colors.white,
-                    child: ValueListenableBuilder<List<Tx>>(
-                      valueListenable: transactionsNotifier,
-                      builder: (context, txs, _) {
+                    child: AnimatedBuilder(
+                      animation: Listenable.merge([
+                        transactionsNotifier,
+                        transactionsLoadingNotifier,
+                      ]),
+                      builder: (context, _) {
+                        final txs = transactionsNotifier.value;
+                        if (txs.isEmpty && transactionsFailedNotifier.value) {
+                          return LoadFailedState(
+                            compact: true,
+                            onRetry: () async {
+                              try {
+                                await refreshTransactions();
+                              } catch (_) {
+                                // The retry state holds until a read succeeds.
+                              }
+                            },
+                          );
+                        }
+                        if (txs.isEmpty && transactionsLoadingNotifier.value) {
+                          // Nothing cached yet and the read is still running:
+                          // hold the sheet rather than announce an empty wallet.
+                          return const SizedBox.shrink();
+                        }
                         if (txs.isEmpty) {
                           return ListView(
                             physics: const AlwaysScrollableScrollPhysics(),

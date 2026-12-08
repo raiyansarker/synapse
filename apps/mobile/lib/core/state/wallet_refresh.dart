@@ -1,5 +1,6 @@
 import '../auth/auth_service.dart';
 import '../network/api_client.dart';
+import '../notifications/app_notification.dart';
 import '../transactions/transaction_history.dart';
 import '../user/profile_service.dart';
 import 'app_state.dart';
@@ -13,7 +14,17 @@ import 'app_state.dart';
 // instead of blanking them.
 Future<void> refreshWallet({ProfileService? profile}) async {
   final service = profile ?? sharedProfileService;
-  await Future.wait<void>([_refreshAccount(service), _refreshTransactions()]);
+  try {
+    await Future.wait<void>([
+      _refreshAccount(service),
+      _refreshTransactions(),
+      refreshNotifications(),
+    ]);
+  } finally {
+    // Offline or answered: either way the skeletons have done their job, and
+    // what is on screen is what the app actually knows.
+    walletLoadingNotifier.value = false;
+  }
 }
 
 Future<void> _refreshAccount(ProfileService service) async {

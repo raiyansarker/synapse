@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/auth/auth_service.dart';
+
 import '../../core/transactions/transaction_history.dart';
+import '../../core/notifications/app_notification.dart';
+import '../../core/transactions/wallet_cache.dart';
 import '../../core/user/contact.dart';
 import '../../core/user/profile_service.dart';
 import '../../core/constants/app_colors.dart';
@@ -67,7 +70,9 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
   void _onAuthGateChanged() {
     if (authNotifier.value) {
       // Signed in, on a cold start or from the sign in screen: pull the account
-      // photo, which belongs to the account and not to this phone.
+      // and its photo, which belong to the account and not to this phone.
+      walletLoadingNotifier.value = true;
+      unawaited(refreshWallet());
       unawaited(_syncAvatar());
       return;
     }
@@ -76,6 +81,8 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
     // Sign out on the server and forget this account's cached name and photo,
     // so the next sign in on this phone starts clean.
     sharedContactService.forget();
+    unawaited(clearCachedRows());
+    unawaited(clearNotificationCache());
     _auth
         .signOut()
         .then((_) => clearStoredUserProfile())
@@ -94,14 +101,22 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
     final session = await _auth.restore();
     var signedIn = false;
     if (session != null) {
+      // The saved session already holds the handle and the balance the bank
+      // gave last time: show those, and the rows from last run, before asking
+      // again. Nothing flashes, nothing is invented.
+      AuthService.applySessionToAppState(session);
+      await primeTransactionsFromCache(session.user.virtualAddress ?? '');
+      await primeNotificationsFromCache(session.user.virtualAddress ?? '');
+    }
+    if (session != null) {
       final refreshed = await _auth.verify(session);
       if (refreshed != null) {
         AuthService.applySessionToAppState(refreshed);
         signedIn = true;
         // The gate is already true on a cold start, so the listener below will
-        // not fire: pull the account photo here as well.
+        // not fire: read the account and its payments here instead.
         unawaited(_syncAvatar());
-        unawaited(refreshTransactions());
+        unawaited(refreshWallet());
       } else {
         // The backend refused the token: sign out but keep the cached profile
         // name, which the next sign in overwrites.
@@ -109,6 +124,10 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
       }
     }
     authNotifier.value = _bypassLoginForTesting || signedIn;
+    if (!authNotifier.value) {
+      // Nobody to read: stop the skeletons, an empty wallet is the truth here.
+      walletLoadingNotifier.value = false;
+    }
 
     if (mounted) {
       setState(() => _isLoading = false);

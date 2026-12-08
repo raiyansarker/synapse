@@ -31,7 +31,6 @@ class _SendRecipientPickerPageState extends State<SendRecipientPickerPage> {
   String _query = '';
 
   List<SendRecipient> _contacts = const [];
-  bool _loadingContacts = true;
 
   /// Set when the typed address belongs to this bank.
   SendRecipient? _resolved;
@@ -55,13 +54,9 @@ class _SendRecipientPickerPageState extends State<SendRecipientPickerPage> {
     try {
       final contacts = await sharedContactService.list();
       if (!mounted) return;
-      setState(() {
-        _contacts = contacts.map(SendRecipient.ofContact).toList();
-        _loadingContacts = false;
-      });
+      setState(() => _contacts = contacts.map(SendRecipient.ofContact).toList());
     } catch (_) {
       // Offline: search and QR still work, the list is just empty.
-      if (mounted) setState(() => _loadingContacts = false);
     }
   }
 
@@ -150,16 +145,6 @@ class _SendRecipientPickerPageState extends State<SendRecipientPickerPage> {
   }
 
   Widget _buildBodyContent() {
-    if (_loadingContacts && _normalizedQuery.isEmpty) {
-      return const Center(
-        child: SizedBox(
-          width: 22,
-          height: 22,
-          child: CircularProgressIndicator(strokeWidth: 2.4, color: kTextGrey),
-        ),
-      );
-    }
-
     if (_isAddress && _filtered.isEmpty) {
       return Center(
         child: Padding(

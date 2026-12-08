@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/notifications/push_service.dart';
+import '../../core/state/wallet_refresh.dart';
 import '../../core/state/app_state.dart';
 import '../../features/home/home_page.dart';
 import '../../features/notifications/notifications_page.dart';
@@ -54,6 +58,8 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
       if (mounted) setState(() {});
     });
     shellTabIndex.addListener(_onShellTabChanged);
+    PushService.foregroundMessage.addListener(_onPushWhileOpen);
+    PushService.openRequests.addListener(_onPushOpened);
     loanNotifier.addListener(_onChromeChanged);
     missedSavingsNotifier.addListener(_onChromeChanged);
   }
@@ -61,6 +67,8 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
   @override
   void dispose() {
     shellTabIndex.removeListener(_onShellTabChanged);
+    PushService.foregroundMessage.removeListener(_onPushWhileOpen);
+    PushService.openRequests.removeListener(_onPushOpened);
     loanNotifier.removeListener(_onChromeChanged);
     missedSavingsNotifier.removeListener(_onChromeChanged);
     _progress.dispose();
@@ -69,6 +77,32 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
   }
 
   void _onChromeChanged() => setState(() {});
+
+  /// A payment that lands while the app is open has no system notification to
+  /// draw: say it here, and re-read so the balance is already right behind it.
+  void _onPushWhileOpen() {
+    final message = PushService.foregroundMessage.value;
+    if (message == null || !mounted) return;
+    PushService.foregroundMessage.value = null;
+    final notification = message.notification;
+    final title = notification?.title ?? 'Synapse';
+    final body = notification?.body ?? '';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(body.isEmpty ? title : '$title\n$body'),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 5),
+      ),
+    );
+    unawaited(refreshWallet());
+  }
+
+  /// Tapped a push: open payments on fresh rows. The push carries no transaction
+  /// id yet, so the list is as close as it can get to the payment itself.
+  void _onPushOpened() {
+    shellTabIndex.value = 1;
+    unawaited(refreshWallet());
+  }
 
   void _onShellTabChanged() {
     final next = _pageFromShellTab(shellTabIndex.value.clamp(0, 4).toInt());

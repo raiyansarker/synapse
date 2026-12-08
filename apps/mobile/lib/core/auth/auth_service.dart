@@ -1,4 +1,5 @@
 import '../constants/app_colors.dart';
+import '../notifications/push_service.dart';
 import '../network/api_client.dart';
 import '../state/app_state.dart';
 import 'auth_models.dart';
@@ -62,6 +63,9 @@ class AuthService {
   Future<AuthUser> _startSession(Object? data, {required String username}) async {
     final session = _sessionFrom(data, username: username);
     await _store.write(session);
+    // This phone is now a destination for the account's payments. Best effort:
+    // failing to register never blocks signing in.
+    await PushService().registerForCurrentUser();
     return session.user;
   }
 
@@ -124,6 +128,9 @@ class AuthService {
   /// The store is cleared first: signing out must always work, even offline or
   /// when the token is already dead (`POST /api/auth/logout` answers 401 then).
   Future<void> signOut() async {
+    // Drop the push token first, while this phone still has the account to tell
+    // the bank about: a signed out device must stop receiving its payments.
+    await PushService().forgetDevice();
     final session = await _store.read();
     await _store.clear();
     if (session == null) return;

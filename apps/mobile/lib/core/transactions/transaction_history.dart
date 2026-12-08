@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../models/transaction.dart';
+import '../auth/session_store.dart';
 import '../state/app_state.dart';
+import 'wallet_cache.dart';
 import 'bank_transaction.dart';
 import 'payment_service.dart';
 
@@ -33,13 +35,28 @@ bool get hasMoreHistory => _nextCursor != null && _nextCursor!.isNotEmpty;
 Future<void> refreshTransactions({PaymentService? payments}) async {
   if (_inFlight) return;
   _inFlight = true;
+  if (transactionsNotifier.value.isEmpty) {
+    transactionsLoadingNotifier.value = true;
+  }
   try {
     final service = payments ?? sharedPaymentService;
     final page = await service.history(limit: kHistoryPageSize);
     _nextCursor = page.nextCursor;
     transactionsNotifier.value = page.items.map(transactionToRow).toList();
+    transactionsFailedNotifier.value = false;
+    final account = (await SessionStore().read())?.user.virtualAddress ?? '';
+    if (account.isNotEmpty) {
+      // Kept so the next launch opens on these rows instead of placeholders.
+      await saveCachedRows(account, transactionsNotifier.value);
+    }
+  } catch (_) {
+    // Offline or refused: the rows stay as they were, and the screens say so
+    // instead of claiming the account has no payments.
+    transactionsFailedNotifier.value = true;
+    rethrow;
   } finally {
     _inFlight = false;
+    transactionsLoadingNotifier.value = false;
   }
   _pollWhileMoving();
 }
@@ -61,6 +78,16 @@ Future<void> loadMoreTransactions({PaymentService? payments}) async {
   } finally {
     _inFlight = false;
   }
+}
+
+/// Puts the rows from the last run on screen before the network is asked, so a
+/// launch never shows grey shapes where the reader's own payments will be.
+Future<void> primeTransactionsFromCache(String account) async {
+  final cached = await loadCachedRows(account);
+  if (cached.isEmpty) return;
+  if (transactionsNotifier.value.isNotEmpty) return;
+  transactionsNotifier.value = cached;
+  transactionsLoadingNotifier.value = false;
 }
 
 /// Starts the status poll when the list shows a payment that is still moving.

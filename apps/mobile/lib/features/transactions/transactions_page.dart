@@ -4,7 +4,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/state/app_state.dart';
 import '../../core/state/wallet_refresh.dart';
 import '../../core/transactions/transaction_history.dart';
-import '../../models/transaction.dart';
+import '../../core/widgets/load_failed_state.dart';
 import 'widgets/transaction_list_content.dart';
 
 class TransactionsPage extends StatefulWidget {
@@ -83,11 +83,42 @@ class _TransactionsPageState extends State<TransactionsPage> {
         onRefresh: refreshWallet,
         color: const Color(0xFF2563EB),
         backgroundColor: kWhite,
-        child: ValueListenableBuilder<List<Tx>>(
-          valueListenable: transactionsNotifier,
-          builder: (context, txs, _) {
+        child: AnimatedBuilder(
+          animation: Listenable.merge([
+            transactionsNotifier,
+            transactionsLoadingNotifier,
+          ]),
+          builder: (context, _) {
+            final txs = transactionsNotifier.value;
             final padding = EdgeInsets.only(top: 4, bottom: bottomInset);
+            // An empty list is only shown once a read has actually finished:
+            // until then the screen holds the cached rows, or nothing.
+            if (txs.isEmpty && transactionsFailedNotifier.value) {
+              return ListView(
+                controller: _scroll,
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: padding,
+                children: [
+                  LoadFailedState(
+                    onRetry: () async {
+                      try {
+                        await refreshTransactions();
+                      } catch (_) {
+                        // Stays on the retry state until a read succeeds.
+                      }
+                    },
+                  ),
+                ],
+              );
+            }
             if (txs.isEmpty) {
+              if (transactionsLoadingNotifier.value) {
+                return ListView(
+                  controller: _scroll,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: padding,
+                );
+              }
               return TransactionListEmptyScrollable(padding: padding);
             }
             return TransactionListContent(
