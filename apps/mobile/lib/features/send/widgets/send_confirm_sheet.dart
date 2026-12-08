@@ -7,18 +7,20 @@ import '../../../core/utils/formatters.dart';
 import '../send_recipients.dart';
 import 'transfer_flow_ui.dart';
 
-Future<bool> showSendConfirmSheet(
+/// Returns the PIN the user typed, or null if they backed out. The PIN goes
+/// straight to the bank with the payment: the app never validates it.
+Future<String?> showSendConfirmSheet(
   BuildContext context, {
   required SendRecipient recipient,
   required double amount,
 }) async {
-  final result = await showModalBottomSheet<bool>(
+  final result = await showModalBottomSheet<String>(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
     builder: (context) => _SendConfirmSheet(recipient: recipient, amount: amount),
   );
-  return result ?? false;
+  return result;
 }
 
 class _SendConfirmSheet extends StatefulWidget {
@@ -57,7 +59,7 @@ class _SendConfirmSheetState extends State<_SendConfirmSheet> {
       HapticFeedback.lightImpact();
       return;
     }
-    Navigator.pop(context, true);
+    Navigator.pop(context, _pinCtrl.text.trim());
   }
 
   @override

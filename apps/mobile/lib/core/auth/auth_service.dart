@@ -145,17 +145,23 @@ class AuthService {
   static void applySessionToAppState(AuthSession session) =>
       applyToAppState(session.user);
 
+  /// Pushes the account fields that come from the bank into the app: the handle
+  /// and the balance. The display name is left alone, because the service has no
+  /// route that stores one.
+  static void applyAccountToAppState(AuthUser user) {
+    final current = userNotifier.value;
+    userNotifier.value = current.copyWith(
+      virtualAddress: user.virtualAddress ?? current.virtualAddress,
+    );
+    if (user.balance != null) balanceNotifier.value = user.balance!;
+  }
+
   /// Pushes the signed in account into the app's notifiers.
   static void applyToAppState(AuthUser user) {
     final current = userNotifier.value;
     final handle = user.username.isEmpty ? current.name : user.username;
-    userNotifier.value = current.copyWith(
-      name: _displayName(handle),
-      virtualAddress: user.virtualAddress ?? current.virtualAddress,
-    );
-    // Balance is deliberately not applied yet: the wallet's amounts are demo
-    // data until the home screen reads the API. A brand new account reports
-    // 0.00, which would empty a demo home screen.
+    userNotifier.value = current.copyWith(name: _displayName(handle));
+    applyAccountToAppState(user);
   }
 
   /// `raiyansarker` -> `Raiyansarker`: the API has no display name.

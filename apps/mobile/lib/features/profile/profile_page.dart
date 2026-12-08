@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../core/auth/auth_service.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../core/user/profile_service.dart';
@@ -36,12 +37,9 @@ class _ProfilePageState extends State<ProfilePage> {
     try {
       final user = await sharedProfileService.refresh();
       if (!mounted) return;
-      if (user != null && user.virtualAddress != null) {
-        // Only the handle comes from the API: the display name is editable on
-        // this phone. The API has no route to store a name.
-        userNotifier.value = userNotifier.value.copyWith(
-          virtualAddress: user.virtualAddress!,
-        );
+      if (user != null) {
+        // Handle and balance are the bank's; the display name is this phone's.
+        AuthService.applyAccountToAppState(user);
       }
     } on ApiException {
       // Offline or refused token: the cached account is still shown.

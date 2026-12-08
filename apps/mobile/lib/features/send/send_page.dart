@@ -4,8 +4,6 @@ import 'package:flutter/services.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/state/app_state.dart';
 import '../../core/utils/formatters.dart';
-import '../../models/transaction.dart';
-import '../../services/transaction_service.dart';
 import '../success/success_page.dart';
 import '../success/transfer_processing_page.dart';
 import 'send_recipients.dart';
@@ -79,20 +77,17 @@ class _SendPageState extends State<SendPage> {
       return;
     }
 
-    if (!await showSendConfirmSheet(context, recipient: widget.recipient, amount: amt)) return;
+    final pin = await showSendConfirmSheet(
+      context,
+      recipient: widget.recipient,
+      amount: amt,
+    );
+    if (pin == null) return;
     if (!mounted) return;
 
+    // The PIN goes to the bank with the payment; the next screen starts it,
+    // follows it and owns any failure. Nothing is reported on this screen.
     HapticFeedback.mediumImpact();
-    addTransaction(Tx(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      title: 'Sent to ${widget.recipient.name}',
-      subtitle: 'Transfer',
-      amount: -amt,
-      time: 'Just now',
-      icon: Icons.file_upload_outlined,
-      isIncome: false,
-    ));
-
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
@@ -101,6 +96,8 @@ class _SendPageState extends State<SendPage> {
           recipientName: widget.recipient.name,
           virtualAddress: widget.recipient.virtualAddress,
           avatarUrl: widget.recipient.avatarUrl,
+          to: widget.recipient.virtualAddress,
+          pin: pin,
         ),
       ),
     );
