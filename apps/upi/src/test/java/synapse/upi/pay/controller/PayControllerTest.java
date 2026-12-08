@@ -1,6 +1,7 @@
 package synapse.upi.pay.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -40,7 +41,7 @@ class PayControllerTest {
   @Test
   void acceptPayReturnsIdempotencyKey() throws Exception {
     when(bankService.exist(anyList())).thenReturn(true);
-    when(payService.accept(any())).thenReturn("tx-1");
+    when(payService.accept(any(), any())).thenReturn("tx-1");
 
     mvc.perform(
             post("/api/pay")
@@ -56,6 +57,26 @@ class PayControllerTest {
         .andExpect(jsonPath("$.success").value(true))
         .andExpect(jsonPath("$.data.idempotencyKey").value("tx-1"))
         .andExpect(jsonPath("$.meta.requestId").value("req-1"));
+  }
+
+  @Test
+  void acceptPayForwardsTheCallerKey() throws Exception {
+    when(bankService.exist(anyList())).thenReturn(true);
+    when(payService.accept(any(), eq("payer-key"))).thenReturn("payer-key");
+
+    mvc.perform(
+            post("/api/pay")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-Request-Id", "req-key")
+                .header("Idempotency-Key", "payer-key")
+                .content(
+                    """
+                    {"sva":"wow@brac","rva":"bruh@city","amount":99.99}
+                    """
+                )
+        )
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.idempotencyKey").value("payer-key"));
   }
 
   @Test
@@ -76,7 +97,7 @@ class PayControllerTest {
         .andExpect(jsonPath("$.success").value(false))
         .andExpect(jsonPath("$.error.title").value("Bank not found"));
 
-    verify(payService, never()).accept(any());
+    verify(payService, never()).accept(any(), any());
   }
 
   @Test

@@ -1,6 +1,7 @@
 package synapse.upi.pay;
 
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,10 +21,19 @@ public class PayService {
   private final PayProducer producer;
 
   @Transactional
-  public String accept(AcceptPayRequest request) {
+  public String accept(AcceptPayRequest request, String idempotencyKey) {
+    String id = idempotencyKey == null || idempotencyKey.isBlank()
+      ? UUID.randomUUID().toString()
+      : idempotencyKey;
+
+    if (this.ledger.findById(id).isPresent()) {
+      return id;
+    }
+
     Ledger transaction =
         ledger.save(
             Ledger.accepted(
+                id,
                 request.sva(),
                 request.rva(),
                 request.amount()
