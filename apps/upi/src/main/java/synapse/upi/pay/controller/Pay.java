@@ -8,7 +8,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import synapse.common.VirtualAddress;
@@ -28,17 +27,14 @@ public class Pay {
   private final BankService bankService;
 
   /**
-   * Job is to accept a payment request in the ledger push it to the queue and send an idempotency
-   * key
+   * Job is to accept a payment request in the ledger, push it to the queue, and hand back the
+   * reference the switch minted for it.
    */
   @PostMapping
   public AcceptPayResponse acceptPay(
       @Valid
       @RequestBody
-      AcceptPayRequest request,
-
-      @RequestHeader(value = "Idempotency-Key", required = false)
-      String idempotencyKey
+      AcceptPayRequest request
   ) {
 
     VirtualAddress sva = VirtualAddress.parse(request.sva());
@@ -52,7 +48,7 @@ public class Pay {
             )
         );
 
-    return new AcceptPayResponse(payService.accept(request, idempotencyKey));
+    return new AcceptPayResponse(payService.accept(request));
   }
 
   /** get the payment from the ledger using id */
