@@ -42,6 +42,10 @@ public class AvatarStorage {
     }
   }
 
+  public boolean exists(String userId) {
+    return Files.exists(this.path(userId));
+  }
+
   private Path path(String userId) {
     return this.root.resolve(userId);
   }

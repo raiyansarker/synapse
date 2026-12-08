@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import synapse.bank.user.UserService;
+import synapse.bank.user.dto.UserCardResponse;
 import synapse.bank.user.dto.UserResponse;
 
 @RestController
@@ -26,6 +27,14 @@ public class Users {
       Authentication authentication
   ) {
     return this.userService.view(authentication.getName());
+  }
+
+  @GetMapping("/lookup")
+  public UserCardResponse lookup(
+      @RequestParam("address")
+      String address
+  ) {
+    return this.userService.lookup(address);
   }
 
   @GetMapping("/{id}")

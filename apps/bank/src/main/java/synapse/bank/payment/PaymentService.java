@@ -7,6 +7,7 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Service;
 import synapse.bank.BankIdentity;
 import synapse.bank.account.AccountRepository;
+import synapse.bank.contact.ContactService;
 import synapse.bank.payment.dto.SendRequest;
 import synapse.bank.transaction.Transaction;
 import synapse.bank.transaction.TransactionService;
@@ -25,6 +26,7 @@ public class PaymentService {
   private final SwitchClient switchClient;
   private final BankIdentity identity;
   private final AuthenticationManager authenticationManager;
+  private final ContactService contacts;
 
   public TransactionView send(String username, SendRequest request) {
     authorize(username, request.pin());
@@ -39,6 +41,7 @@ public class PaymentService {
 
     Transaction transaction = this.transactionService.open(sva, rva, request.amount());
     String reference = this.switchClient.publish(sva, rva, transaction.getAmount());
+    this.contacts.record(username, rva);
     return TransactionView.of(
         this.transactionService.assignIdempotencyKey(transaction.getId(), reference));
   }
