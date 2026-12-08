@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'core/constants/app_brand_theme.dart';
 import 'core/constants/app_button_styles.dart';
 import 'core/constants/app_colors.dart';
+import 'core/notifications/push_service.dart';
 import 'core/state/app_state.dart';
 import 'core/state/user_profile_persistence.dart';
 import 'features/auth/auth_wrapper.dart';
@@ -11,6 +12,9 @@ import 'features/auth/auth_wrapper.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   userNotifier.addListener(() => persistUserProfile(userNotifier.value));
+  // Push is a nudge, never a launch requirement: an offline phone or one without
+  // Play services still opens straight into the wallet.
+  await PushService.start();
   runApp(const MainApp());
 }
 

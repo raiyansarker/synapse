@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/auth/auth_service.dart';
 
 import '../../core/transactions/transaction_history.dart';
+import '../../core/notifications/app_notification.dart';
 import '../../core/transactions/wallet_cache.dart';
 import '../../core/user/contact.dart';
 import '../../core/user/profile_service.dart';
@@ -81,6 +82,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
     // so the next sign in on this phone starts clean.
     sharedContactService.forget();
     unawaited(clearCachedRows());
+    unawaited(clearNotificationCache());
     _auth
         .signOut()
         .then((_) => clearStoredUserProfile())
@@ -104,6 +106,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
       // again. Nothing flashes, nothing is invented.
       AuthService.applySessionToAppState(session);
       await primeTransactionsFromCache(session.user.virtualAddress ?? '');
+      await primeNotificationsFromCache(session.user.virtualAddress ?? '');
     }
     if (session != null) {
       final refreshed = await _auth.verify(session);
