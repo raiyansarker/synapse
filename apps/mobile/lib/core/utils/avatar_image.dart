@@ -5,10 +5,10 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 import 'package:path_provider/path_provider.dart';
 
-/// Phone photos run to several megabytes; the bank takes two. Scale the long
-/// side down to [size] and re-encode before uploading, so a normal gallery photo
-/// works instead of coming back as "photo too large".
-Future<Uint8List> shrinkAvatar(Uint8List bytes, {int size = 512}) async {
+/// Phone photos run to several megabytes; the bank takes ten. Scale the long
+/// side down to [size] and re-encode before uploading: sharp on a phone screen,
+/// small enough to upload over mobile data, and never near the bank's limit.
+Future<Uint8List> shrinkAvatar(Uint8List bytes, {int size = 1024}) async {
   if (bytes.isEmpty) return bytes;
   try {
     final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);

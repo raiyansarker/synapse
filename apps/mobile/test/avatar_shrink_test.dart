@@ -25,8 +25,8 @@ void main() {
     final codec = await ui.instantiateImageCodec(shrunk);
     final frame = await codec.getNextFrame();
 
-    expect(frame.image.width, 512);
-    expect(frame.image.height, 512);
+    expect(frame.image.width, 1024);
+    expect(frame.image.height, 1024);
     expect(shrunk.length, lessThan(2 * 1024 * 1024));
   });
 
