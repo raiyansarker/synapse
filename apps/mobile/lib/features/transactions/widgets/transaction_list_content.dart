@@ -97,7 +97,17 @@ class TransactionListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final amount = '${tx.isIncome ? '+' : '−'}${formatMoney(tx.amount.abs())}';
+    final (sign, amountColor, amountStyle) = switch (tx.tone) {
+      // Money arrived.
+      TxTone.credited => ('+', const Color(0xFF059669), FontWeight.w700),
+      // Money left the account for good.
+      TxTone.spent => ('−', const Color(0xFFDC2626), FontWeight.w700),
+      // Still moving: the amount is not final yet, so it is not drawn as lost.
+      TxTone.pending => ('−', const Color(0xFFD97706), FontWeight.w600),
+      // Never left: declined or reversed.
+      TxTone.voided => ('', const Color(0xFF94A3B8), FontWeight.w500),
+    };
+    final amount = '$sign${formatMoney(tx.amount.abs())}';
     final (bgColor, iconColor) = transactionIconColors(tx);
 
     return InkWell(
@@ -152,9 +162,11 @@ class TransactionListTile extends StatelessWidget {
               amount,
               style: TextStyle(
                 fontSize: 15,
-                fontWeight: FontWeight.w700,
+                fontWeight: amountStyle,
                 letterSpacing: -0.2,
-                color: tx.isIncome ? const Color(0xFF059669) : const Color(0xFF0F172A),
+                color: amountColor,
+                decoration: tx.tone == TxTone.voided ? TextDecoration.lineThrough : null,
+                decorationColor: const Color(0xFFCBD5E1),
               ),
             ),
           ],

@@ -112,6 +112,7 @@ class _TransferProcessingPageState extends State<TransferProcessingPage> {
               recipientName: widget.recipientName,
               virtualAddress: widget.virtualAddress,
               avatarUrl: widget.avatarUrl,
+              reference: settled.id,
             ),
           ),
         );

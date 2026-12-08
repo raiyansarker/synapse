@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 // =============================================================================
 // TRANSACTION MODEL
 // =============================================================================
+/// How a row reads at a glance: money that arrived, money that left, money the
+/// bank is still moving, and money that never moved at all.
+enum TxTone { credited, spent, pending, voided }
+
 class Tx {
   final String id;
   final String title;
@@ -12,6 +16,10 @@ class Tx {
   final IconData icon;
   final bool isIncome;
 
+  /// Drives the amount's sign and colour, so a pending or reversed payment is
+  /// not drawn like money that actually left the account.
+  final TxTone tone;
+
   const Tx({
     required this.id,
     required this.title,
@@ -20,6 +28,7 @@ class Tx {
     required this.time,
     required this.icon,
     this.isIncome = false,
+    this.tone = TxTone.spent,
   });
 
   IconData get displayIcon {

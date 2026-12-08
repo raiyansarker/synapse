@@ -201,11 +201,15 @@ class FlowReceiptRow extends StatelessWidget {
   final String value;
   final Color? valueColor;
 
+  /// Smaller for values that are long by nature, such as a payment id.
+  final double valueFontSize;
+
   const FlowReceiptRow({
     super.key,
     required this.label,
     required this.value,
     this.valueColor,
+    this.valueFontSize = 14,
   });
 
   @override
@@ -227,7 +231,7 @@ class FlowReceiptRow extends StatelessWidget {
               value,
               textAlign: TextAlign.right,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: valueFontSize,
                 fontWeight: FontWeight.w600,
                 color: valueColor ?? kTransferInk,
                 height: 1.3,

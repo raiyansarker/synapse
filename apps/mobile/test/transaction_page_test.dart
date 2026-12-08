@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:synapse/core/transactions/bank_transaction.dart';
 import 'package:synapse/core/transactions/payment_service.dart';
 import 'package:synapse/core/transactions/transaction_history.dart';
+import 'package:synapse/models/transaction.dart';
 
 void main() {
   group('the history page', () {
@@ -91,6 +93,30 @@ void main() {
       expect(received.amount, 5.5);
       expect(received.isIncome, isTrue);
       expect(received.subtitle, 'Credited');
+    });
+
+    test('only settled money is drawn as a debit', () {
+      Tx row(String status) => transactionToRow(
+        BankTransaction.fromJson({
+          'transactionId': 'row',
+          'outgoing': {
+            'direction': 'OUTGOING',
+            'sva': 'me@brac',
+            'rva': 'they@brac',
+            'amount': 50.0,
+            'status': status,
+            'createdAt': '2026-12-08T12:00:00Z',
+          },
+        }),
+      );
+
+      expect(row('SETTLED').tone, TxTone.spent);
+      expect(row('SETTLED').amount, -50.0);
+      expect(row('DEBITED').tone, TxTone.pending);
+      expect(row('PENDING').tone, TxTone.pending);
+      expect(row('REVERSED').tone, TxTone.voided);
+      expect(row('REVERSED').amount, 50.0);
+      expect(row('DECLINED').tone, TxTone.voided);
     });
   });
 }
