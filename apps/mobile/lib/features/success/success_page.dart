@@ -11,16 +11,22 @@ class SuccessPage extends StatefulWidget {
   final double? amount;
   final String? recipientName;
   final String? virtualAddress;
-  final String? avatarUrl;
+  final String? avatarUserId;
   final bool isRequest;
+
+  /// The payment's id at the bank. Shown as the receipt's reference; when the
+  /// bank gave none (a request, or a screen that never made a payment) the row
+  /// is left out rather than filled with a made-up number.
+  final String? reference;
 
   const SuccessPage({
     super.key,
     this.amount,
     this.recipientName,
     this.virtualAddress,
-    this.avatarUrl,
+    this.avatarUserId,
     this.isRequest = false,
+    this.reference,
   });
 
   bool get isTransfer => amount != null && recipientName != null;
@@ -54,7 +60,7 @@ class _SuccessPageState extends State<SuccessPage> with SingleTickerProviderStat
     }
 
     final now = DateTime.now();
-    final ref = 'REF${now.millisecondsSinceEpoch.toString().substring(5)}';
+    final reference = widget.reference;
     final time =
         '${now.day}/${now.month}/${now.year} · ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
 
@@ -72,20 +78,21 @@ class _SuccessPageState extends State<SuccessPage> with SingleTickerProviderStat
           subheadline: formatMoney(widget.amount!),
           recipientName: widget.recipientName!,
           virtualAddress: widget.virtualAddress ?? '',
-          avatarUrl: widget.avatarUrl,
-          detailRows: isRequest
-              ? [
-                  const FlowReceiptRow(label: 'Status', value: 'Pending', valueColor: kTransferInk),
-                  FlowReceiptRow(label: 'Amount', value: formatMoney(widget.amount!)),
-                  FlowReceiptRow(label: 'Reference', value: ref),
-                  FlowReceiptRow(label: 'Time', value: time),
-                ]
-              : [
-                  const FlowReceiptRow(label: 'Status', value: 'Completed', valueColor: kGreen),
-                  FlowReceiptRow(label: 'Amount', value: formatMoney(widget.amount!)),
-                  FlowReceiptRow(label: 'Reference', value: ref),
-                  FlowReceiptRow(label: 'Time', value: time),
-                ],
+          avatarUserId: widget.avatarUserId,
+          detailRows: [
+            if (isRequest)
+              const FlowReceiptRow(label: 'Status', value: 'Pending', valueColor: kTransferInk)
+            else
+              const FlowReceiptRow(label: 'Status', value: 'Completed', valueColor: kGreen),
+            FlowReceiptRow(label: 'Amount', value: formatMoney(widget.amount!)),
+            if (reference != null && reference.isNotEmpty)
+              FlowReceiptRow(
+                label: 'Reference',
+                value: reference,
+                valueFontSize: 12,
+              ),
+            FlowReceiptRow(label: 'Time', value: time),
+          ],
           bottom: FlowPrimaryButton(
             label: 'Back to Home',
             onPressed: () => Navigator.popUntil(context, (route) => route.isFirst),

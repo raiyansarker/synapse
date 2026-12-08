@@ -10,7 +10,7 @@ class TransferStatusLayout extends StatelessWidget {
   final String? subheadline;
   final String recipientName;
   final String virtualAddress;
-  final String? avatarUrl;
+  final String? avatarUserId;
   final List<FlowReceiptRow> detailRows;
   final Widget? bottom;
 
@@ -21,7 +21,7 @@ class TransferStatusLayout extends StatelessWidget {
     this.subheadline,
     required this.recipientName,
     required this.virtualAddress,
-    this.avatarUrl,
+    this.avatarUserId,
     required this.detailRows,
     this.bottom,
   });
@@ -61,7 +61,7 @@ class TransferStatusLayout extends StatelessWidget {
               _TransferSummaryCard(
                 recipientName: recipientName,
                 virtualAddress: virtualAddress,
-                avatarUrl: avatarUrl,
+                avatarUserId: avatarUserId,
                 rows: detailRows,
               ),
               const Spacer(),
@@ -80,13 +80,13 @@ class TransferStatusLayout extends StatelessWidget {
 class _TransferSummaryCard extends StatelessWidget {
   final String recipientName;
   final String virtualAddress;
-  final String? avatarUrl;
+  final String? avatarUserId;
   final List<FlowReceiptRow> rows;
 
   const _TransferSummaryCard({
     required this.recipientName,
     required this.virtualAddress,
-    this.avatarUrl,
+    this.avatarUserId,
     required this.rows,
   });
 
@@ -105,7 +105,7 @@ class _TransferSummaryCard extends StatelessWidget {
           FlowRecipientRow(
             name: recipientName,
             virtualAddress: virtualAddress,
-            avatarUrl: avatarUrl,
+            avatarUserId: avatarUserId,
             avatarRadius: 22,
           ),
           const Padding(

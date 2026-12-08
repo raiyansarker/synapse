@@ -119,7 +119,7 @@ class _SendConfirmSheetState extends State<_SendConfirmSheet> {
                             child: FlowRecipientRow(
                               name: widget.recipient.name,
                               virtualAddress: widget.recipient.virtualAddress,
-                              avatarUrl: widget.recipient.avatarUrl,
+                              avatarUserId: widget.recipient.userId,
                               avatarRadius: 22,
                             ),
                           ),

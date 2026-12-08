@@ -4,13 +4,6 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Which bank app this build is, driven from the command line:
-//   flutter build apk --release -Pbank=city --dart-define=BANK=city
-// BRAC keeps the original bundle id; City gets a ".city" suffix so both apps can
-// sit on the same phone, each under its own launcher name.
-val bank = (project.findProperty("bank") as String?) ?: "brac"
-val isCity = bank == "city"
-
 android {
     namespace = "com.raiyansarker.synapse"
     compileSdk = 36 // <--- CHANGED TO 36
@@ -23,12 +16,27 @@ android {
 
     defaultConfig {
         applicationId = "com.raiyansarker.synapse"
-        if (isCity) applicationIdSuffix = ".city"
-        resValue("string", "app_name", if (isCity) "City Bank" else "BRAC Bank")
         minSdk = flutter.minSdkVersion
         targetSdk = 36 // <--- CHANGED TO 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    // One flavor per bank app. The flavor supplies the launcher name, the bundle
+    // id suffix and — from src/<flavor>/res — the icon, so two builds of the same
+    // code can sit side by side on a phone as different apps.
+    //   flutter build apk --release --flavor city --dart-define=BANK=city
+    flavorDimensions += "bank"
+    productFlavors {
+        create("brac") {
+            dimension = "bank"
+            resValue("string", "app_name", "BRAC Bank")
+        }
+        create("city") {
+            dimension = "bank"
+            resValue("string", "app_name", "City Bank")
+            applicationIdSuffix = ".city"
+        }
     }
 
     signingConfigs {

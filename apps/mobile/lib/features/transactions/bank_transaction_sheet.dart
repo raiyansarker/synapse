@@ -207,21 +207,33 @@ class _Details extends StatelessWidget {
 
   const _Details({required this.transaction});
 
-  static const Color _ink = Color(0xFF0F172A);
   static const Color _muted = Color(0xFF94A3B8);
 
   @override
   Widget build(BuildContext context) {
     final leg = transaction.leg!;
     final outgoing = transaction.isOutgoing;
-    final amountText =
-        '${outgoing ? '−' : '+'}${formatMoney(leg.amount.abs())}';
     final status = leg.status;
     final tint = switch (status) {
       PaymentStatus.settled || PaymentStatus.credited => kGreen,
       PaymentStatus.reversed => const Color(0xFFEF4444),
       _ => const Color(0xFFB45309),
     };
+
+    // The same reading as the list: money that arrived is green, money that
+    // actually left is red, money still moving is amber, and a payment that was
+    // declined or reversed carries no sign because nothing left the account.
+    final voided =
+        status == PaymentStatus.declined || status == PaymentStatus.reversed;
+    final spent =
+        outgoing && (status == PaymentStatus.settled || status == PaymentStatus.debited);
+    final sign = voided ? '' : (outgoing ? '−' : '+');
+    final amountText = '$sign${formatMoney(leg.amount.abs())}';
+    final amountInk = voided
+        ? _muted
+        : outgoing
+            ? (spent ? const Color(0xFFDC2626) : const Color(0xFFD97706))
+            : kGreen;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -244,10 +256,10 @@ class _Details extends StatelessWidget {
         const SizedBox(height: 12),
         Text(
           amountText,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 26,
             fontWeight: FontWeight.w700,
-            color: _ink,
+            color: amountInk,
             letterSpacing: -0.6,
           ),
         ),

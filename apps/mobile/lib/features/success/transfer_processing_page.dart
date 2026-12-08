@@ -6,7 +6,6 @@ import '../../core/constants/app_colors.dart';
 import '../../core/transactions/bank_transaction.dart';
 import '../../core/transactions/payment_service.dart';
 import '../../core/transactions/transaction_history.dart';
-import '../../core/transactions/transaction_log.dart';
 import '../../core/user/profile_service.dart';
 import '../../services/transaction_service.dart';
 import '../../core/utils/formatters.dart';
@@ -26,7 +25,7 @@ class TransferProcessingPage extends StatefulWidget {
   final double amount;
   final String recipientName;
   final String virtualAddress;
-  final String? avatarUrl;
+  final String? avatarUserId;
 
   /// An existing payment to follow.
   final String? transactionId;
@@ -43,7 +42,7 @@ class TransferProcessingPage extends StatefulWidget {
     required this.amount,
     required this.recipientName,
     required this.virtualAddress,
-    this.avatarUrl,
+    this.avatarUserId,
     this.transactionId,
     this.to,
     this.pin,
@@ -87,8 +86,8 @@ class _TransferProcessingPageState extends State<TransferProcessingPage> {
             );
 
       if (widget.transactionId == null) {
-        // Remember it and let the list pick it up with its real status.
-        await TransactionLog().add(payment.id);
+        // The bank already lists it; showing it now avoids a blank list until
+        // the next refresh.
         recordTransaction(transactionToRow(payment));
       }
       if (!mounted) return;
@@ -112,7 +111,8 @@ class _TransferProcessingPageState extends State<TransferProcessingPage> {
               amount: widget.amount,
               recipientName: widget.recipientName,
               virtualAddress: widget.virtualAddress,
-              avatarUrl: widget.avatarUrl,
+              avatarUserId: widget.avatarUserId,
+              reference: settled.id,
             ),
           ),
         );
@@ -179,7 +179,7 @@ class _TransferProcessingPageState extends State<TransferProcessingPage> {
             _error ?? (_started ? _progressLabel(_status) : 'Contacting your bank'),
         recipientName: widget.recipientName,
         virtualAddress: widget.virtualAddress,
-        avatarUrl: widget.avatarUrl,
+        avatarUserId: widget.avatarUserId,
         detailRows: [
           FlowReceiptRow(
             label: 'Status',

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/person_avatar.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/formatters.dart';
 
@@ -83,14 +85,16 @@ class FlowMoneyLine extends StatelessWidget {
 class FlowRecipientRow extends StatelessWidget {
   final String name;
   final String virtualAddress;
-  final String? avatarUrl;
+
+  /// The bank's id for this person, when they are a customer of this bank.
+  final String? avatarUserId;
   final double avatarRadius;
 
   const FlowRecipientRow({
     super.key,
     required this.name,
     required this.virtualAddress,
-    this.avatarUrl,
+    this.avatarUserId,
     this.avatarRadius = 24,
   });
 
@@ -98,20 +102,12 @@ class FlowRecipientRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        CircleAvatar(
+        PersonAvatar(
+          userId: avatarUserId,
+          name: name,
           radius: avatarRadius,
-          backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl!) : null,
-          backgroundColor: kBgGrey,
-          child: avatarUrl == null
-              ? Text(
-                  name.isNotEmpty ? name[0].toUpperCase() : '?',
-                  style: TextStyle(
-                    fontSize: avatarRadius * 0.55,
-                    fontWeight: FontWeight.w700,
-                    color: kBlack,
-                  ),
-                )
-              : null,
+          background: kBgGrey,
+          foreground: kBlack,
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -142,23 +138,27 @@ class FlowRecipientRow extends StatelessWidget {
 class FlowRecipientHero extends StatelessWidget {
   final String name;
   final String virtualAddress;
-  final String? avatarUrl;
+
+  /// The bank's id for this person, when they are a customer of this bank.
+  final String? avatarUserId;
 
   const FlowRecipientHero({
     super.key,
     required this.name,
     required this.virtualAddress,
-    this.avatarUrl,
+    this.avatarUserId,
   });
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        CircleAvatar(
+        PersonAvatar(
+          userId: avatarUserId,
+          name: name,
           radius: 36,
-          backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl!) : null,
-          backgroundColor: kBgGrey,
+          background: kBgGrey,
+          foreground: kTransferInk,
         ),
         const SizedBox(height: 12),
         Text(
@@ -201,11 +201,15 @@ class FlowReceiptRow extends StatelessWidget {
   final String value;
   final Color? valueColor;
 
+  /// Smaller for values that are long by nature, such as a payment id.
+  final double valueFontSize;
+
   const FlowReceiptRow({
     super.key,
     required this.label,
     required this.value,
     this.valueColor,
+    this.valueFontSize = 14,
   });
 
   @override
@@ -227,7 +231,7 @@ class FlowReceiptRow extends StatelessWidget {
               value,
               textAlign: TextAlign.right,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: valueFontSize,
                 fontWeight: FontWeight.w600,
                 color: valueColor ?? kTransferInk,
                 height: 1.3,

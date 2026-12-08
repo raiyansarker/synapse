@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../../core/auth/auth_service.dart';
 import '../../core/transactions/transaction_history.dart';
+import '../../core/user/contact.dart';
 import '../../core/user/profile_service.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/state/app_state.dart';
+import '../../core/state/wallet_refresh.dart';
 import '../../core/state/user_profile_persistence.dart';
 import '../../services/transaction_service.dart';
 import '../../shell/app_shell.dart';
@@ -28,7 +30,7 @@ class AuthWrapper extends StatefulWidget {
   State<AuthWrapper> createState() => _AuthWrapperState();
 }
 
-class _AuthWrapperState extends State<AuthWrapper> {
+class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
   late final AuthService _auth = widget.authService ?? sharedAuthService;
 
   bool _isLoading = true;
@@ -42,13 +44,24 @@ class _AuthWrapperState extends State<AuthWrapper> {
     // Anything that signs the user out (the profile screen flips this flag)
     // must also drop the stored token, or the next cold start would restore it.
     authNotifier.addListener(_onAuthGateChanged);
+    WidgetsBinding.instance.addObserver(this);
     _bootstrap();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     authNotifier.removeListener(_onAuthGateChanged);
     super.dispose();
+  }
+
+  /// Coming back to the app re-reads the account and its payments, so a payment
+  /// that moved while the app was away is already current.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && authNotifier.value) {
+      unawaited(refreshWallet());
+    }
   }
 
   void _onAuthGateChanged() {
@@ -62,6 +75,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
     _dropping = true;
     // Sign out on the server and forget this account's cached name and photo,
     // so the next sign in on this phone starts clean.
+    sharedContactService.forget();
     _auth
         .signOut()
         .then((_) => clearStoredUserProfile())
