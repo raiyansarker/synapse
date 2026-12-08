@@ -144,3 +144,25 @@ class PaymentService {
     return last;
   }
 }
+
+/// What the send screen should say when a payment never starts.
+///
+/// The switch's own wording is used when it explains itself (a refused payment,
+/// a validation failure). A 5xx says nothing useful for a payer, and the honest
+/// thing is that the money did not move: no key came back, so nothing was
+/// recorded and nothing was debited.
+String paymentFailureMessage(Object error) {
+  if (error is ApiException) {
+    if (error.statusCode == null) {
+      return 'Could not reach the payment switch, so nothing was sent.';
+    }
+    if (error.statusCode! >= 500) {
+      return 'The payment switch is having trouble, so nothing was sent. Try again in a moment.';
+    }
+    if (error.isAuthFailure) {
+      return 'The switch refused this payment. Nothing was sent.';
+    }
+    return error.message;
+  }
+  return 'Could not start the payment. Nothing was sent.';
+}

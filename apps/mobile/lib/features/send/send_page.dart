@@ -5,7 +5,6 @@ import '../../core/constants/app_colors.dart';
 import '../../core/state/app_state.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/transaction.dart';
-import '../../core/network/api_client.dart';
 import '../../core/transactions/payment_service.dart';
 import '../../services/transaction_service.dart';
 import '../success/success_page.dart';
@@ -92,18 +91,12 @@ class _SendPageState extends State<SendPage> {
         rva: widget.recipient.virtualAddress,
         amount: amt,
       );
-    } on ApiException catch (error) {
+    } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(backgroundColor: kRed, content: Text(error.message)),
-      );
-      return;
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           backgroundColor: kRed,
-          content: Text('Could not reach the payment switch. Try again.'),
+          content: Text(paymentFailureMessage(error)),
         ),
       );
       return;
