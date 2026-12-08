@@ -11,7 +11,7 @@ class SuccessPage extends StatefulWidget {
   final double? amount;
   final String? recipientName;
   final String? virtualAddress;
-  final String? avatarUrl;
+  final String? avatarUserId;
   final bool isRequest;
 
   /// The payment's id at the bank. Shown as the receipt's reference; when the
@@ -24,7 +24,7 @@ class SuccessPage extends StatefulWidget {
     this.amount,
     this.recipientName,
     this.virtualAddress,
-    this.avatarUrl,
+    this.avatarUserId,
     this.isRequest = false,
     this.reference,
   });
@@ -78,7 +78,7 @@ class _SuccessPageState extends State<SuccessPage> with SingleTickerProviderStat
           subheadline: formatMoney(widget.amount!),
           recipientName: widget.recipientName!,
           virtualAddress: widget.virtualAddress ?? '',
-          avatarUrl: widget.avatarUrl,
+          avatarUserId: widget.avatarUserId,
           detailRows: [
             if (isRequest)
               const FlowReceiptRow(label: 'Status', value: 'Pending', valueColor: kTransferInk)

@@ -25,7 +25,7 @@ class TransferProcessingPage extends StatefulWidget {
   final double amount;
   final String recipientName;
   final String virtualAddress;
-  final String? avatarUrl;
+  final String? avatarUserId;
 
   /// An existing payment to follow.
   final String? transactionId;
@@ -42,7 +42,7 @@ class TransferProcessingPage extends StatefulWidget {
     required this.amount,
     required this.recipientName,
     required this.virtualAddress,
-    this.avatarUrl,
+    this.avatarUserId,
     this.transactionId,
     this.to,
     this.pin,
@@ -111,7 +111,7 @@ class _TransferProcessingPageState extends State<TransferProcessingPage> {
               amount: widget.amount,
               recipientName: widget.recipientName,
               virtualAddress: widget.virtualAddress,
-              avatarUrl: widget.avatarUrl,
+              avatarUserId: widget.avatarUserId,
               reference: settled.id,
             ),
           ),
@@ -179,7 +179,7 @@ class _TransferProcessingPageState extends State<TransferProcessingPage> {
             _error ?? (_started ? _progressLabel(_status) : 'Contacting your bank'),
         recipientName: widget.recipientName,
         virtualAddress: widget.virtualAddress,
-        avatarUrl: widget.avatarUrl,
+        avatarUserId: widget.avatarUserId,
         detailRows: [
           FlowReceiptRow(
             label: 'Status',

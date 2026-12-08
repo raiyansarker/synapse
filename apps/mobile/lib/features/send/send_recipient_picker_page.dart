@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/user/contact.dart';
 import '../../core/utils/virtual_address.dart';
+import '../../core/widgets/person_avatar.dart';
 import '../qr/qr_scanner_page.dart';
 import 'send_page.dart';
 import 'send_recipients.dart';
@@ -9,6 +13,10 @@ import 'send_recipients.dart';
 // =============================================================================
 // SEND — PICK RECIPIENT
 // =============================================================================
+// The people here are the bank's: the accounts this one has dealt with, newest
+// first, with their own names and photos. A handle that belongs to this bank is
+// looked up as it is typed, so sending to somebody new shows who they are; a
+// handle at another bank stays a handle, because there is nothing to look up.
 class SendRecipientPickerPage extends StatefulWidget {
   final bool isRequest;
 
@@ -22,26 +30,86 @@ class _SendRecipientPickerPageState extends State<SendRecipientPickerPage> {
   final _searchCtrl = TextEditingController();
   String _query = '';
 
+  List<SendRecipient> _contacts = const [];
+  bool _loadingContacts = true;
+
+  /// Set when the typed address belongs to this bank.
+  SendRecipient? _resolved;
+  Timer? _lookupDebounce;
+  int _lookupGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadContacts();
+  }
+
   @override
   void dispose() {
+    _lookupDebounce?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
 
+  Future<void> _loadContacts() async {
+    try {
+      final contacts = await sharedContactService.list();
+      if (!mounted) return;
+      setState(() {
+        _contacts = contacts.map(SendRecipient.ofContact).toList();
+        _loadingContacts = false;
+      });
+    } catch (_) {
+      // Offline: search and QR still work, the list is just empty.
+      if (mounted) setState(() => _loadingContacts = false);
+    }
+  }
+
   String get _normalizedQuery => _query.trim().toLowerCase();
+
+  bool get _isAddress => isVirtualAddress(_normalizedQuery);
 
   List<SendRecipient> get _filtered {
     final q = _normalizedQuery;
-    if (q.isEmpty) return kSendRecipients;
-    return kSendRecipients.where((r) {
-      return r.name.toLowerCase().contains(q) || r.virtualAddress.contains(q);
+    if (q.isEmpty) return _contacts;
+    final matches = _contacts.where((r) {
+      return r.name.toLowerCase().contains(q) ||
+          r.virtualAddress.contains(q) ||
+          r.handle.contains(q);
     }).toList();
+    final resolved = _resolved;
+    if (resolved != null && !matches.any((r) => r.virtualAddress == resolved.virtualAddress)) {
+      matches.insert(0, resolved);
+    }
+    return matches;
   }
 
-  bool get _showCustomAddressAction {
-    final q = _normalizedQuery;
-    if (q.isEmpty || !isVirtualAddress(q)) return false;
-    return !kSendRecipients.any((r) => r.virtualAddress == q);
+  void _onQueryChanged(String value) {
+    setState(() {
+      _query = value;
+      _resolved = null;
+    });
+    _lookupDebounce?.cancel();
+    final address = value.trim().toLowerCase();
+    if (!isVirtualAddress(address)) return;
+    if (_contacts.any((r) => r.virtualAddress == address)) return;
+    _lookupDebounce = Timer(const Duration(milliseconds: 350), () => _lookup(address));
+  }
+
+  /// Asks the bank who this handle is. Nobody, or somebody at another bank, both
+  /// come back empty and the screen falls back to the bare address.
+  Future<void> _lookup(String address) async {
+    final generation = ++_lookupGeneration;
+    try {
+      final contact = await sharedContactService.lookup(address);
+      if (!mounted || generation != _lookupGeneration) return;
+      setState(() {
+        _resolved = contact == null ? null : SendRecipient.ofContact(contact);
+      });
+    } catch (_) {
+      if (!mounted || generation != _lookupGeneration) return;
+      setState(() => _resolved = null);
+    }
   }
 
   Future<void> _openScanner() async {
@@ -61,8 +129,12 @@ class _SendRecipientPickerPageState extends State<SendRecipientPickerPage> {
   }
 
   void _clearSearch() {
+    _lookupDebounce?.cancel();
     _searchCtrl.clear();
-    setState(() => _query = '');
+    setState(() {
+      _query = '';
+      _resolved = null;
+    });
   }
 
   void _goToAmount(SendRecipient recipient) {
@@ -78,7 +150,17 @@ class _SendRecipientPickerPageState extends State<SendRecipientPickerPage> {
   }
 
   Widget _buildBodyContent() {
-    if (_showCustomAddressAction && _filtered.isEmpty) {
+    if (_loadingContacts && _normalizedQuery.isEmpty) {
+      return const Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(strokeWidth: 2.4, color: kTextGrey),
+        ),
+      );
+    }
+
+    if (_isAddress && _filtered.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 28),
@@ -93,6 +175,10 @@ class _SendRecipientPickerPageState extends State<SendRecipientPickerPage> {
 
     if (_filtered.isEmpty && _normalizedQuery.isNotEmpty) {
       return _EmptySearchState(query: _query.trim());
+    }
+
+    if (_filtered.isEmpty) {
+      return const _NoContactsYet();
     }
 
     return ListView.separated(
@@ -112,6 +198,7 @@ class _SendRecipientPickerPageState extends State<SendRecipientPickerPage> {
   @override
   Widget build(BuildContext context) {
     final title = widget.isRequest ? 'Request Money' : 'Send Money';
+    final showQuickActions = _normalizedQuery.isEmpty && _contacts.isNotEmpty;
 
     return Scaffold(
       backgroundColor: kWhite,
@@ -141,7 +228,7 @@ class _SendRecipientPickerPageState extends State<SendRecipientPickerPage> {
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
             child: TextField(
               controller: _searchCtrl,
-              onChanged: (v) => setState(() => _query = v),
+              onChanged: _onQueryChanged,
               style: const TextStyle(fontSize: 16, color: kBlack, fontWeight: FontWeight.w500),
               decoration: InputDecoration(
                 hintText: 'Search name or @address',
@@ -164,9 +251,10 @@ class _SendRecipientPickerPageState extends State<SendRecipientPickerPage> {
               ),
             ),
           ),
+          if (showQuickActions) _QuickActions(contacts: _contacts, onTap: _goToAmount),
           if (_normalizedQuery.isEmpty || _filtered.isNotEmpty) ...[
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
               child: Text(
                 'People',
                 style: TextStyle(
@@ -183,6 +271,92 @@ class _SendRecipientPickerPageState extends State<SendRecipientPickerPage> {
             child: _buildBodyContent(),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The handful of people this account deals with, as faces.
+class _QuickActions extends StatelessWidget {
+  final List<SendRecipient> contacts;
+  final void Function(SendRecipient) onTap;
+
+  const _QuickActions({required this.contacts, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final people = contacts.take(8).toList();
+    return SizedBox(
+      height: 96,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+        itemCount: people.length,
+        separatorBuilder: (context, index) => const SizedBox(width: 16),
+        itemBuilder: (context, index) {
+          final person = people[index];
+          return SizedBox(
+            width: 64,
+            child: InkWell(
+              onTap: () => onTap(person),
+              borderRadius: BorderRadius.circular(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PersonAvatar(
+                    userId: person.userId,
+                    name: person.name,
+                    radius: 26,
+                    background: const Color(0xFFEEF2F7),
+                    foreground: const Color(0xFF0F172A),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    person.handle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF334155),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _NoContactsYet extends StatelessWidget {
+  const _NoContactsYet();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.people_outline_rounded, size: 44, color: kTextGrey.withValues(alpha: 0.7)),
+            const SizedBox(height: 12),
+            const Text(
+              'Nobody here yet',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Pay somebody at your bank and they show up here, with their photo.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, color: kTextGrey, height: 1.35),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -304,10 +478,12 @@ class _RecipientTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             children: [
-              CircleAvatar(
+              PersonAvatar(
+                userId: recipient.userId,
+                name: recipient.name,
                 radius: 26,
-                backgroundImage: NetworkImage(recipient.avatarUrl),
-                backgroundColor: kBgGrey,
+                background: const Color(0xFFEEF2F7),
+                foreground: const Color(0xFF0F172A),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -330,7 +506,7 @@ class _RecipientTile extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded, color: kTextGrey, size: 24),
+              const Icon(Icons.chevron_right_rounded, color: kTextGrey),
             ],
           ),
         ),

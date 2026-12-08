@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/auth/auth_service.dart';
 import '../../core/transactions/transaction_history.dart';
+import '../../core/user/contact.dart';
 import '../../core/user/profile_service.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/state/app_state.dart';
@@ -74,6 +75,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
     _dropping = true;
     // Sign out on the server and forget this account's cached name and photo,
     // so the next sign in on this phone starts clean.
+    sharedContactService.forget();
     _auth
         .signOut()
         .then((_) => clearStoredUserProfile())
