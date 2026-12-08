@@ -4,11 +4,6 @@ import 'package:flutter/services.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/state/app_state.dart';
 import '../../core/utils/formatters.dart';
-import '../../core/transactions/bank_transaction.dart';
-import '../../core/transactions/transaction_history.dart';
-import '../../core/transactions/transaction_log.dart';
-import '../../core/transactions/payment_service.dart';
-import '../../services/transaction_service.dart';
 import '../success/success_page.dart';
 import '../success/transfer_processing_page.dart';
 import 'send_recipients.dart';
@@ -90,34 +85,9 @@ class _SendPageState extends State<SendPage> {
     if (pin == null) return;
     if (!mounted) return;
 
-    // The bank verifies the PIN, writes the row and publishes the payment.
-    final BankTransaction sent;
-    try {
-      sent = await sharedPaymentService.send(
-        to: widget.recipient.virtualAddress,
-        amount: amt,
-        pin: pin,
-      );
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: kRed,
-          content: Text(paymentFailureMessage(error)),
-        ),
-      );
-      return;
-    }
-    if (!mounted) return;
-
+    // The PIN goes to the bank with the payment; the next screen starts it,
+    // follows it and owns any failure. Nothing is reported on this screen.
     HapticFeedback.mediumImpact();
-    // Remember the id (the list is read back from the bank), then let the list
-    // pick the payment up with its real status.
-    await TransactionLog().add(sent.id);
-    recordTransaction(transactionToRow(sent));
-    refreshTransactions();
-    if (!mounted) return;
-
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
@@ -126,7 +96,8 @@ class _SendPageState extends State<SendPage> {
           recipientName: widget.recipient.name,
           virtualAddress: widget.recipient.virtualAddress,
           avatarUrl: widget.recipient.avatarUrl,
-          transactionId: sent.id,
+          to: widget.recipient.virtualAddress,
+          pin: pin,
         ),
       ),
     );
