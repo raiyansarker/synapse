@@ -11,10 +11,12 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import synapse.bank.payment.PaymentService;
 import synapse.bank.payment.dto.SendRequest;
 import synapse.bank.transaction.TransactionService;
+import synapse.bank.transaction.dto.TransactionPage;
 import synapse.bank.transaction.dto.TransactionView;
 
 @RestController
@@ -36,6 +38,19 @@ public class Transactions {
     return ResponseEntity.status(HttpStatus.ACCEPTED)
         .cacheControl(CacheControl.noStore())
         .body(this.paymentService.send(authentication.getName(), request));
+  }
+
+  @GetMapping
+  public TransactionPage list(
+      @RequestParam(required = false)
+      Integer limit,
+
+      @RequestParam(required = false)
+      String cursor,
+
+      Authentication authentication
+  ) {
+    return this.transactionService.list(authentication.getName(), limit, cursor);
   }
 
   @GetMapping("/{transactionId}")
