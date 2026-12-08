@@ -29,10 +29,6 @@ public class Transaction {
   @Column(nullable = false, updatable = false, length = 36)
   private String id;
 
-  /**
-   * The reference the switch minted for this payment. It is null until the payment has been
-   * published, because the switch — not the bank — decides it.
-   */
   @Column(length = 36)
   private String idempotencyKey;
 
@@ -101,10 +97,6 @@ public class Transaction {
         TransactionStatus.CREDITED);
   }
 
-  /**
-   * Records the reference the switch minted for this payment. Called once, right after the payment
-   * has been published, so the bank can recognise the switch's callbacks about it.
-   */
   public void assignIdempotencyKey(String minted) {
     String reference = key(minted);
     if (this.idempotencyKey != null && !this.idempotencyKey.equals(reference)) {

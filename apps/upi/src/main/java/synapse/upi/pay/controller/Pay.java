@@ -26,10 +26,6 @@ public class Pay {
   private final PayService payService;
   private final BankService bankService;
 
-  /**
-   * Job is to accept a payment request in the ledger, push it to the queue, and hand back the
-   * reference the switch minted for it.
-   */
   @PostMapping
   public AcceptPayResponse acceptPay(
       @Valid

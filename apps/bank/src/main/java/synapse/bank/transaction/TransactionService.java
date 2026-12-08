@@ -22,16 +22,11 @@ public class TransactionService {
   private final TransactionRepository transactions;
   private final BankIdentity identity;
 
-  /**
-   * Writes the bank's own record of an outgoing payment and commits it before the switch is told
-   * anything, so the payment exists by the time the switch calls back about it.
-   */
   @Transactional
   public Transaction open(String sva, String rva, BigDecimal amount) {
     return this.transactions.save(Transaction.outgoing(sva, rva, amount));
   }
 
-  /** Stores the reference the switch minted for a payment that has just been published. */
   @Transactional
   public Transaction assignIdempotencyKey(String transactionId, String reference) {
     Transaction transaction =

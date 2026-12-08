@@ -16,13 +16,6 @@ import synapse.common.exception.BadRequestException;
 import synapse.common.exception.NotFoundException;
 import synapse.common.exception.UnauthorizedException;
 
-/**
- * Sends money from the caller's account to another one.
- *
- * <p>The bank records the payment first, then hands it to the switch — which is the only party that
- * mints the reference identifying the payment from then on. The bank stores that reference against
- * its own transaction so it can recognise the switch's callbacks about it.
- */
 @Service
 @RequiredArgsConstructor
 public class PaymentService {

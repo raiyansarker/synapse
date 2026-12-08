@@ -27,11 +27,6 @@ public class SwitchClient {
     this.restClient = builder.baseUrl(baseUrl).build();
   }
 
-  /**
-   * Hands the payment to the switch, which mints the reference that identifies it from then on.
-   *
-   * @return the reference the switch minted, to be stored against the bank's own transaction
-   */
   public String publish(String sva, String rva, BigDecimal amount) {
     SwitchEnvelope envelope;
     try {

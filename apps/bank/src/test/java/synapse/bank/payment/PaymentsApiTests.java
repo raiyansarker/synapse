@@ -55,7 +55,6 @@ class PaymentsApiTests {
   private final List<String> usernames = new ArrayList<>();
   private final List<String> transactionIds = new ArrayList<>();
 
-  /** The reference the switch mints for this test's payment. */
   private String reference;
 
   @BeforeEach

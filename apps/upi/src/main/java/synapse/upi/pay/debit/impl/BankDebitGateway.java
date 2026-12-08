@@ -14,10 +14,6 @@ import synapse.upi.pay.debit.interfaces.DebitResult;
 @ConditionalOnProperty(name = "upi.debit.mock", havingValue = "false")
 public class BankDebitGateway implements DebitGateway {
 
-  /**
-   * The sender's bank has not stored this reference yet: it is still finishing the publish that
-   * minted it. Transient by definition, so it is thrown for {@code @RetryQueue} to try again.
-   */
   private static final String UNKNOWN_REFERENCE = "UNKNOWN_TRANSACTION";
 
   private final BankHttpClient banks;

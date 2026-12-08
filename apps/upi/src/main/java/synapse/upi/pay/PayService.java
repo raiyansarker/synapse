@@ -19,11 +19,6 @@ public class PayService {
   private final LedgerRepository ledger;
   private final PayProducer producer;
 
-  /**
-   * Accepts a payment from a bank and mints the reference that identifies it. The switch is the
-   * only party that mints it: banks record whatever it hands back and use it for every later
-   * exchange about this payment.
-   */
   @Transactional
   public String accept(AcceptPayRequest request) {
     Ledger transaction =
