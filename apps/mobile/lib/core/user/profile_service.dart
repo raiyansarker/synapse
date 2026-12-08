@@ -69,13 +69,15 @@ class ProfileService {
         detail: 'Sign in again to change your photo.',
       );
     }
+    // Whatever the phone produced, what leaves here fits the bank's limit.
+    final payload = await shrinkAvatar(bytes);
     final data = await _api.sendMultipart(
       'PUT',
       'api/users/me/avatar',
       field: 'file',
-      bytes: bytes,
-      filename: _isPng(bytes) ? 'avatar.png' : 'avatar.jpg',
-      contentType: _isPng(bytes) ? 'image/png' : 'image/jpeg',
+      bytes: payload,
+      filename: _isPng(payload) ? 'avatar.png' : 'avatar.jpg',
+      contentType: _isPng(payload) ? 'image/png' : 'image/jpeg',
       authorization: session.authorization,
     );
     return _apply(session, data);
