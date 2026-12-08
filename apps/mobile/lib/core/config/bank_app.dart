@@ -25,12 +25,17 @@ class BankApp {
   /// The palette that colour belongs to, so the two cannot drift apart.
   final AppBrandVariant brandVariant;
 
+  /// The mark drawn on the sign-in screens. Each app has its own letter, so the
+  /// two are told apart before anybody has signed in.
+  final String markAsset;
+
   const BankApp({
     required this.name,
     required this.handle,
     required this.apiBaseUrl,
     required this.primaryColor,
     required this.brandVariant,
+    required this.markAsset,
   });
 }
 
@@ -40,6 +45,7 @@ const BankApp kBracBank = BankApp(
   apiBaseUrl: 'https://brac.synapse.raiyansarker.com/',
   primaryColor: Color(0xFFEAEAE8),
   brandVariant: AppBrandVariant.warmGrey,
+  markAsset: 'assets/images/mark_brac.png',
 );
 
 const BankApp kCityBank = BankApp(
@@ -48,6 +54,7 @@ const BankApp kCityBank = BankApp(
   apiBaseUrl: 'https://city.synapse.raiyansarker.com/',
   primaryColor: Color(0xFFD36540),
   brandVariant: AppBrandVariant.coral,
+  markAsset: 'assets/images/mark_city.png',
 );
 
 /// Every configured app, for pickers and build tooling.

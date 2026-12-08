@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../core/config/bank_app.dart';
 
@@ -80,14 +79,10 @@ class AuthPageScaffold extends StatelessWidget {
                         ] else
                           const SizedBox(height: 36),
                         Center(
-                          child: SvgPicture.asset(
-                            'assets/images/logo.svg',
+                          child: Image.asset(
+                            kBankApp.markAsset,
                             height: logoHeight,
-                            colorFilter: const ColorFilter.mode(
-                              AuthPalette.accent,
-                              BlendMode.srcIn,
-                            ),
-                            semanticsLabel: kBankApp.name,
+                            semanticLabel: kBankApp.name,
                           ),
                         ),
                         const SizedBox(height: 36),

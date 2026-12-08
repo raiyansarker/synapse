@@ -1,10 +1,15 @@
-# Builds the Synapse Wallet release APK and publishes a GitHub Release.
-# The version is auto-incremented: major.minor comes from pubspec.yaml and
-# the patch is the workflow run number (tag: v<base>.<run number>). This runs
-# on every branch and ignores tags, so the tag it creates does not start
-# another run.
-# When the branch has an open pull request, the APK download link is posted there.
-# The built-in GITHUB_TOKEN is enough. permissions are granted below.
+# Builds one release APK per bank app and publishes them as a GitHub Release.
+#
+# Two apps, one codebase: the "brac" and "city" Gradle flavors differ in bundle
+# id, launcher name and icon, and --dart-define=BANK= picks the matching API
+# endpoint and brand colour inside Dart. Both APKs go on the same tag, so a
+# release is "the wallet, as both banks carry it".
+#
+# The version is auto-incremented: major.minor comes from pubspec.yaml and the
+# patch is the workflow run number (tag: v<base>.<run number>). This runs on every
+# branch and ignores tags, so the tag it creates does not start another run.
+# When the branch has an open pull request, the download links are posted there.
+# The built-in GITHUB_TOKEN is enough; permissions are granted below.
 
 name: Android release
 
@@ -21,7 +26,11 @@ permissions:
   pull-requests: write
 
 jobs:
-  release:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        bank: [brac, city]
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps:
@@ -42,7 +51,7 @@ jobs:
           flutter-version: 3.47.9
           cache: true
 
-      - name: Build the release APK
+      - name: Build the ${{ matrix.bank }} release APK
         working-directory: apps/mobile
         run: |
           # The checked-in Gradle file asks for an 8G heap. This runner has 7G total.
@@ -53,48 +62,65 @@ jobs:
           base="$(sed -n 's/^version: \([0-9]*\)\.\([0-9]*\).*/\1.\2/p' pubspec.yaml)"
           ver="${base}.${GITHUB_RUN_NUMBER}"
           short="${GITHUB_SHA::7}"
+          bank="${{ matrix.bank }}"
           flutter build apk --release \
+            --flavor "$bank" \
+            --dart-define=BANK="$bank" \
             --build-name="${ver}" \
-            --build-number="${GITHUB_RUN_NUMBER}"
-          cp build/app/outputs/flutter-apk/app-release.apk \
-            "build/app/outputs/flutter-apk/synapse-wallet-v${ver}-${short}.apk"
+            --build-number="${GITHUB_RUN_NUMBER}" \
+            --target-platform android-arm64
+          cp "build/app/outputs/flutter-apk/app-${bank}-release.apk" \
+            "build/app/outputs/flutter-apk/synapse-${bank}-v${ver}-${short}.apk"
           echo "ver=${ver}" >> "$GITHUB_OUTPUT"
           echo "short=${short}" >> "$GITHUB_OUTPUT"
         id: apk
 
       - uses: actions/upload-artifact@v7
         with:
-          name: synapse-wallet-v${{ steps.apk.outputs.ver }}-${{ steps.apk.outputs.short }}
-          path: apps/mobile/build/app/outputs/flutter-apk/synapse-wallet-v*.apk
+          name: synapse-${{ matrix.bank }}-v${{ steps.apk.outputs.ver }}-${{ steps.apk.outputs.short }}
+          path: apps/mobile/build/app/outputs/flutter-apk/synapse-${{ matrix.bank }}-v*.apk
           if-no-files-found: error
 
+  release:
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: synapse-*-v*
+          path: dist
+          merge-multiple: true
+
       - name: Publish the GitHub release
-        working-directory: apps/mobile
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ver="${{ steps.apk.outputs.ver }}"
-          short="${{ steps.apk.outputs.short }}"
-          apk="build/app/outputs/flutter-apk/synapse-wallet-v${ver}-${short}.apk"
-          notes="$(printf 'Synapse Wallet v%s (commit %s).\n\n%s\n' "$ver" "$GITHUB_SHA" "$(git log -1 --pretty=%B)")"
+          apk="$(ls dist/synapse-brac-v*.apk)"
+          ver="$(basename "$apk" | sed -n 's/^synapse-brac-v\(.*\)-[0-9a-f]\{7\}\.apk$/\1/p')"
+          notes="$(printf 'Synapse Wallet v%s (commit %s).\n\nTwo apps from one build: BRAC Bank and City Bank.\n\n%s\n' "$ver" "$GITHUB_SHA" "$(git log -1 --pretty=%B)")"
           if gh release view "v${ver}" >/dev/null 2>&1; then
-            gh release upload "v${ver}" "$apk" --clobber
+            gh release upload "v${ver}" dist/*.apk --clobber
           else
-            gh release create "v${ver}" "$apk" \
+            gh release create "v${ver}" dist/*.apk \
               --target "$GITHUB_SHA" \
               --title "Synapse Wallet v${ver}" \
               --notes "$notes"
           fi
+          echo "ver=${ver}" >> "$GITHUB_ENV"
 
-      - name: Post the download link on the pull request
+      - name: Post the download links on the pull request
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ver="${{ steps.apk.outputs.ver }}"
-          short="${{ steps.apk.outputs.short }}"
-          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${ver}/synapse-wallet-v${ver}-${short}.apk"
+          ver="${ver}"
+          short="${GITHUB_SHA::7}"
+          brac="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${ver}/synapse-brac-v${ver}-${short}.apk"
+          city="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${ver}/synapse-city-v${ver}-${short}.apk"
           marker="<!-- synapse-android-apk -->"
-          body="$(printf '%s\nAndroid build `v%s` (%s) is ready.\n\n[Download APK](%s)\n' "$marker" "$ver" "$short" "$url")"
+          body="$(printf '%s\nAndroid build `v%s` (%s) is ready — two apps, one codebase.\n\n| app | APK |\n| --- | --- |\n| BRAC Bank | [synapse-brac-v%s.apk](%s) |\n| City Bank | [synapse-city-v%s.apk](%s) |\n' "$marker" "$ver" "$short" "$ver" "$brac" "$ver" "$city")"
           prs="$(gh pr list --head "${GITHUB_REF_NAME}" --state open --json number --jq '.[].number')"
           if [ -z "$prs" ]; then
             echo "No open pull request for ${GITHUB_REF_NAME}."
