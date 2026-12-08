@@ -2,11 +2,23 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/state/app_state.dart';
+import '../../core/transactions/transaction_history.dart';
 import '../../models/transaction.dart';
 import 'widgets/transaction_list_content.dart';
 
-class TransactionsPage extends StatelessWidget {
+class TransactionsPage extends StatefulWidget {
   const TransactionsPage({super.key});
+
+  @override
+  State<TransactionsPage> createState() => _TransactionsPageState();
+}
+
+class _TransactionsPageState extends State<TransactionsPage> {
+  @override
+  void initState() {
+    super.initState();
+    refreshTransactions();
+  }
 
   @override
   Widget build(BuildContext context) {

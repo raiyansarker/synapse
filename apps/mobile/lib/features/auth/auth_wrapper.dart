@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/auth/auth_service.dart';
+import '../../core/transactions/transaction_history.dart';
 import '../../core/user/profile_service.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/state/app_state.dart';
@@ -86,6 +87,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
         // The gate is already true on a cold start, so the listener below will
         // not fire: pull the account photo here as well.
         unawaited(_syncAvatar());
+        unawaited(refreshTransactions());
       } else {
         // The backend refused the token: sign out but keep the cached profile
         // name, which the next sign in overwrites.

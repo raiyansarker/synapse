@@ -4,8 +4,9 @@ import 'package:flutter/services.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/state/app_state.dart';
 import '../../core/utils/formatters.dart';
-import '../../models/transaction.dart';
 import '../../core/transactions/bank_transaction.dart';
+import '../../core/transactions/transaction_history.dart';
+import '../../core/transactions/transaction_log.dart';
 import '../../core/transactions/payment_service.dart';
 import '../../services/transaction_service.dart';
 import '../success/success_page.dart';
@@ -110,17 +111,12 @@ class _SendPageState extends State<SendPage> {
     if (!mounted) return;
 
     HapticFeedback.mediumImpact();
-    // The bank's own id for this payment, so tapping the row later reads the
-    // real transaction back from the API.
-    recordTransaction(Tx(
-      id: sent.id,
-      title: 'Sent to ${widget.recipient.name}',
-      subtitle: 'Transfer',
-      amount: -amt,
-      time: 'Just now',
-      icon: Icons.file_upload_outlined,
-      isIncome: false,
-    ));
+    // Remember the id (the list is read back from the bank), then let the list
+    // pick the payment up with its real status.
+    await TransactionLog().add(sent.id);
+    recordTransaction(transactionToRow(sent));
+    refreshTransactions();
+    if (!mounted) return;
 
     Navigator.pushReplacement(
       context,
