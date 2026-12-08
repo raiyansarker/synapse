@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/state/app_state.dart';
+import '../../../core/state/wallet_refresh.dart';
 import '../../../models/transaction.dart';
 import '../../transactions/widgets/transaction_list_content.dart';
 
@@ -67,34 +68,51 @@ class HomeActivityPanel extends StatelessWidget {
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final maxItems = _maxVisibleItems(constraints.maxHeight);
-                  return ValueListenableBuilder<List<Tx>>(
-                    valueListenable: transactionsNotifier,
-                    builder: (context, txs, _) {
-                      if (txs.isEmpty) {
-                        return const Center(
-                          child: Text(
-                            'No transactions yet',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                              color: Color(0xFF94A3B8),
-                            ),
-                          ),
-                        );
-                      }
+                  return RefreshIndicator(
+                    onRefresh: refreshWallet,
+                    color: const Color(0xFF2563EB),
+                    backgroundColor: Colors.white,
+                    child: ValueListenableBuilder<List<Tx>>(
+                      valueListenable: transactionsNotifier,
+                      builder: (context, txs, _) {
+                        if (txs.isEmpty) {
+                          return ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            children: [
+                              SizedBox(
+                                height: constraints.maxHeight,
+                                child: const Center(
+                                  child: Text(
+                                    'No transactions yet',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w500,
+                                      color: Color(0xFF94A3B8),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        }
 
-                      final preview = txs.take(maxItems).toList();
-                      return ClipRect(
-                        child: Align(
-                          alignment: Alignment.topCenter,
-                          child: TransactionListContent(
-                            txs: preview,
-                            shrinkWrap: true,
-                            padding: const EdgeInsets.only(top: 4, bottom: 8),
-                          ),
-                        ),
-                      );
-                    },
+                        final preview = txs.take(maxItems).toList();
+                        // A real scroll view rather than a shrink-wrapped
+                        // preview: the pull-to-refresh gesture needs something
+                        // it can overscroll, and the rows still fit the sheet.
+                        return ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.only(top: 4, bottom: 8),
+                          children: [
+                            TransactionListContent(
+                              txs: preview,
+                              shrinkWrap: true,
+                              padding: EdgeInsets.zero,
+                            ),
+                          ],
+                        );
+                      },
+                    ),
                   );
                 },
               ),

@@ -24,7 +24,11 @@ class TransactionListContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (txs.isEmpty) return const TransactionListEmpty();
+    if (txs.isEmpty) {
+      // Inside a shrinking list the parent does the scrolling; on its own the
+      // empty state still has to scroll, or pull-to-refresh could not fire.
+      return shrinkWrap ? const TransactionListEmpty() : const TransactionListEmptyScrollable();
+    }
 
     final today = <Tx>[];
     final yesterday = <Tx>[];
@@ -44,7 +48,11 @@ class TransactionListContent extends StatelessWidget {
       controller: scrollController,
       padding: padding,
       shrinkWrap: shrinkWrap,
-      physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
+      // Always scrollable so a short list still answers the pull-to-refresh
+      // gesture, which needs an overscroll to fire.
+      physics: shrinkWrap
+          ? const NeverScrollableScrollPhysics()
+          : const AlwaysScrollableScrollPhysics(),
       children: [
         if (today.isNotEmpty) ...[
           const TransactionSectionLabel('Today'),
@@ -172,6 +180,28 @@ class TransactionSectionLabel extends StatelessWidget {
           fontWeight: FontWeight.w600,
           color: Color(0xFF94A3B8),
           letterSpacing: 0.1,
+        ),
+      ),
+    );
+  }
+}
+
+/// The empty state wrapped in a scrollable that fills the viewport, so the pull
+/// gesture that refreshes the list works with nothing in it.
+class TransactionListEmptyScrollable extends StatelessWidget {
+  final EdgeInsetsGeometry padding;
+
+  const TransactionListEmptyScrollable({super.key, this.padding = EdgeInsets.zero});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: padding,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: const TransactionListEmpty(),
         ),
       ),
     );
