@@ -13,7 +13,7 @@ final ValueNotifier<int> shellTabIndex = ValueNotifier(0);
 // Brand look: set coral or purple here (no in-app toggle).
 final ValueNotifier<AppBrandVariant> appBrandVariantNotifier = ValueNotifier(AppBrandVariant.coral);
 final ValueNotifier<UserState> userNotifier = ValueNotifier(
-  const UserState(name: kHardcodedName, email: 'bardia@synapse.com'),
+  const UserState(name: kHardcodedName),
 );
 String mockUserPassword = 'password';
 

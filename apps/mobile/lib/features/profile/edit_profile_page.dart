@@ -22,7 +22,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
   static const Color _avatarBg = Color(0xFFF1F5F9);
 
   late final TextEditingController _nameCtrl;
-  late final TextEditingController _emailCtrl;
   late final TextEditingController _phoneCtrl;
   String? _avatarPath;
   bool _saving = false;
@@ -32,7 +31,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
     super.initState();
     final u = userNotifier.value;
     _nameCtrl = TextEditingController(text: u.name.isEmpty ? kHardcodedName : u.name);
-    _emailCtrl = TextEditingController(text: u.email);
     _phoneCtrl = TextEditingController(text: u.phone);
     _avatarPath = u.avatarPath;
   }
@@ -40,7 +38,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
   @override
   void dispose() {
     _nameCtrl.dispose();
-    _emailCtrl.dispose();
     _phoneCtrl.dispose();
     super.dispose();
   }
@@ -92,12 +89,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
   }
 
   String? _validate() {
-    final name = _nameCtrl.text.trim();
-    if (name.isEmpty) return 'Enter your display name';
-
-    final email = _emailCtrl.text.trim();
-    if (email.isEmpty || !email.contains('@')) return 'Enter a valid email address';
-
+    if (_nameCtrl.text.trim().isEmpty) return 'Enter your display name';
     return null;
   }
 
@@ -113,7 +105,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
     userNotifier.value = userNotifier.value.copyWith(
       name: _nameCtrl.text.trim(),
-      email: _emailCtrl.text.trim(),
       phone: _phoneCtrl.text.trim(),
       avatarPath: _avatarPath,
     );
@@ -228,17 +219,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   controller: _nameCtrl,
                   label: 'Display name',
                   hint: 'Your name',
-                  textInputAction: TextInputAction.next,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: _hPad),
-                child: _EditField(
-                  controller: _emailCtrl,
-                  label: 'Email',
-                  hint: 'you@example.com',
-                  keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
                 ),
               ),

@@ -232,13 +232,6 @@ class _ProfilePageState extends State<ProfilePage> {
                           color: Color(0xFF64748B),
                         ),
                       ),
-                      if (user.email.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          user.email,
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-                        ),
-                      ],
                     ],
                   ),
                 ),
@@ -254,34 +247,14 @@ class _ProfilePageState extends State<ProfilePage> {
               _buildRow(
                 icon: Icons.person_outline_rounded,
                 title: 'Edit Profile',
-                subtitle: 'Name, email, phone',
+                subtitle: 'Name and mobile',
                 onTap: _openEditProfile,
-              ),
-              const _MinimalDivider(),
-              _buildRow(
-                icon: Icons.shield_outlined,
-                title: 'Privacy Policy',
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Synapse Privacy Policy: Data is securely encrypted on-device.')),
-                  );
-                },
               ),
               const _SectionHeader('Preferences'),
               _buildRow(
                 icon: Icons.notifications_none_rounded,
                 title: 'Notifications',
                 onTap: () => shellTabIndex.value = 3,
-              ),
-              const _SectionHeader('Support'),
-              _buildRow(
-                icon: Icons.help_outline_rounded,
-                title: 'Contact Support',
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Contact support at support@synapse.app')),
-                  );
-                },
               ),
               const _MinimalDivider(),
               _buildRow(
