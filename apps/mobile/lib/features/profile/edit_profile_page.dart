@@ -1,5 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/network/api_client.dart';
+import '../../core/user/profile_service.dart';
 import '../../core/utils/avatar_image.dart';
 import 'profile_avatar_picker.dart';
 import '../../core/state/app_state.dart';
@@ -46,11 +50,45 @@ class _EditProfilePageState extends State<EditProfilePage> {
       context,
       hasCustomPhoto: _avatarPath != null,
       currentAvatarPath: _avatarPath,
-      onAvatarPathChanged: (path) {
+      onAvatarPathChanged: (path) async {
         setState(() => _avatarPath = path);
         userNotifier.value = userNotifier.value.copyWith(avatarPath: path);
+        if (path == null) {
+          // No delete route upstream: the photo is only hidden on this phone.
+          await sharedProfileService.setAvatarHidden(true);
+          return;
+        }
+        await _uploadAvatar(path);
       },
     );
+  }
+
+  /// The photo belongs to the account, not to this screen: upload it as soon as
+  /// it is cropped so leaving without saving does not strand a local-only image.
+  Future<void> _uploadAvatar(String path) async {
+    try {
+      final bytes = await File(path).readAsBytes();
+      await sharedProfileService.setAvatarHidden(false);
+      await sharedProfileService.uploadAvatar(bytes);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Photo saved to your account')),
+        );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Could not save your photo. Try again.')),
+        );
+    }
   }
 
   String? _validate() {
