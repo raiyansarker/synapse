@@ -44,6 +44,7 @@ public class UpiTransactionService {
     }
     return switch (transaction.getStatus()) {
       case PENDING -> this.debitNow(transaction);
+      case DECLINED -> OperationResponse.declined("ALREADY_DECLINED");
       case DEBITED -> this.replay(transaction, "debit");
       case REVERSED -> OperationResponse.declined("ALREADY_REVERSED");
       case SETTLED -> OperationResponse.declined("ALREADY_SETTLED");
@@ -98,7 +99,7 @@ public class UpiTransactionService {
       return OperationResponse.failed("UNKNOWN_TRANSACTION");
     }
     return switch (transaction.getStatus()) {
-      case PENDING -> OperationResponse.failed("NOTHING_TO_REVERSE");
+      case PENDING, DECLINED -> OperationResponse.failed("NOTHING_TO_REVERSE");
       case DEBITED -> {
         Account account = this.requireAccount(transaction.getSva());
         this.ledger.save(Ledger.credit(account, transaction.getAmount(), idempotencyKey));
@@ -121,7 +122,7 @@ public class UpiTransactionService {
       return OperationResponse.failed("UNKNOWN_TRANSACTION");
     }
     return switch (transaction.getStatus()) {
-      case PENDING -> OperationResponse.failed("NOT_DEBITED");
+      case PENDING, DECLINED -> OperationResponse.failed("NOT_DEBITED");
       case DEBITED -> {
         transaction.markSettled();
         this.transactions.save(transaction);
@@ -141,23 +142,29 @@ public class UpiTransactionService {
   private OperationResponse debitNow(Transaction transaction) {
     Account account = this.account(transaction.getSva());
     if (account == null) {
-      return OperationResponse.declined("ACCOUNT_NOT_FOUND");
+      return decline(transaction, "ACCOUNT_NOT_FOUND");
     }
     try {
       this.ledger.save(Ledger.debit(account, transaction.getAmount(), transaction.getIdempotencyKey()));
     } catch (InsufficientFundsException ex) {
       log.info("Debit declined for key={} sva={}", transaction.getIdempotencyKey(), transaction.getSva());
-      return OperationResponse.declined("INSUFFICIENT_FUNDS");
+      return decline(transaction, "INSUFFICIENT_FUNDS");
     } catch (IllegalStateException ex) {
       log.info("Debit declined for key={} account={}",
           transaction.getIdempotencyKey(), account.getVirtualAddress());
-      return OperationResponse.declined("ACCOUNT_INACTIVE");
+      return decline(transaction, "ACCOUNT_INACTIVE");
     }
     transaction.markDebited();
     this.transactions.save(transaction);
     log.info("Debited transaction key={} sva={} amount={}",
         transaction.getIdempotencyKey(), transaction.getSva(), transaction.getAmount());
     return OperationResponse.approved();
+  }
+
+  private OperationResponse decline(Transaction transaction, String reasonCode) {
+    transaction.markDeclined();
+    this.transactions.save(transaction);
+    return OperationResponse.declined(reasonCode);
   }
 
   private OperationResponse replay(Transaction transaction, String operation) {
