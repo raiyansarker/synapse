@@ -5,6 +5,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/state/app_state.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/transaction.dart';
+import '../../core/transactions/bank_transaction.dart';
 import '../../core/transactions/payment_service.dart';
 import '../../services/transaction_service.dart';
 import '../success/success_page.dart';
@@ -80,16 +81,21 @@ class _SendPageState extends State<SendPage> {
       return;
     }
 
-    if (!await showSendConfirmSheet(context, recipient: widget.recipient, amount: amt)) return;
+    final pin = await showSendConfirmSheet(
+      context,
+      recipient: widget.recipient,
+      amount: amt,
+    );
+    if (pin == null) return;
     if (!mounted) return;
 
-    // Hand the payment to the UPI switch, which moves the money between banks.
-    final String key;
+    // The bank verifies the PIN, writes the row and publishes the payment.
+    final BankTransaction sent;
     try {
-      key = await sharedPaymentService.pay(
-        sva: userNotifier.value.virtualAddress,
-        rva: widget.recipient.virtualAddress,
+      sent = await sharedPaymentService.send(
+        to: widget.recipient.virtualAddress,
         amount: amt,
+        pin: pin,
       );
     } catch (error) {
       if (!mounted) return;
@@ -104,10 +110,10 @@ class _SendPageState extends State<SendPage> {
     if (!mounted) return;
 
     HapticFeedback.mediumImpact();
-    // The key is the bank's own id for this payment, so tapping the row later
-    // reads the real transaction back from the API.
+    // The bank's own id for this payment, so tapping the row later reads the
+    // real transaction back from the API.
     recordTransaction(Tx(
-      id: key,
+      id: sent.id,
       title: 'Sent to ${widget.recipient.name}',
       subtitle: 'Transfer',
       amount: -amt,
@@ -124,7 +130,7 @@ class _SendPageState extends State<SendPage> {
           recipientName: widget.recipient.name,
           virtualAddress: widget.recipient.virtualAddress,
           avatarUrl: widget.recipient.avatarUrl,
-          idempotencyKey: key,
+          transactionId: sent.id,
         ),
       ),
     );

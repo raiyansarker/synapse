@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/auth/auth_service.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
+import '../../core/transactions/bank_transaction.dart';
 import '../../core/transactions/payment_service.dart';
 import '../../core/user/profile_service.dart';
 import '../../core/utils/formatters.dart';
@@ -25,8 +26,8 @@ class TransferProcessingPage extends StatefulWidget {
   final String virtualAddress;
   final String? avatarUrl;
 
-  /// Key returned by the switch; also the bank's own key for the payment.
-  final String idempotencyKey;
+  /// The bank's id for this payment.
+  final String transactionId;
 
   /// Injectable for tests; the app uses the shared service.
   final PaymentService? payments;
@@ -36,7 +37,7 @@ class TransferProcessingPage extends StatefulWidget {
     required this.amount,
     required this.recipientName,
     required this.virtualAddress,
-    required this.idempotencyKey,
+    required this.transactionId,
     this.avatarUrl,
     this.payments,
   });
@@ -49,7 +50,7 @@ class _TransferProcessingPageState extends State<TransferProcessingPage> {
   late final PaymentService _payments =
       widget.payments ?? sharedPaymentService;
 
-  PayState _state = PayState.accepted;
+  PaymentStatus _status = PaymentStatus.pending;
   String? _error;
   bool _settled = false;
   Timer? _navTimer;
@@ -62,14 +63,14 @@ class _TransferProcessingPageState extends State<TransferProcessingPage> {
 
   Future<void> _follow() async {
     try {
-      final settled = await _payments.awaitCompletion(
-        widget.idempotencyKey,
-        onProgress: (state) {
-          if (mounted) setState(() => _state = state);
+      final settled = await _payments.awaitSettlement(
+        widget.transactionId,
+        onProgress: (transaction) {
+          if (mounted) setState(() => _status = transaction.status);
         },
       );
       if (!mounted) return;
-      if (settled.isSuccess) {
+      if (settled.status.isSuccess) {
         await _refreshBalance();
         if (!mounted) return;
         HapticFeedback.lightImpact();
@@ -78,7 +79,7 @@ class _TransferProcessingPageState extends State<TransferProcessingPage> {
       }
       setState(() {
         _settled = true;
-        _state = settled;
+        _status = settled.status;
       });
     } on ApiException catch (error) {
       if (!mounted) return;
@@ -120,6 +121,17 @@ class _TransferProcessingPageState extends State<TransferProcessingPage> {
     );
   }
 
+  /// What the bank's own status means for the person waiting.
+  static String _progressLabel(PaymentStatus status) => switch (status) {
+    PaymentStatus.pending => 'Waiting for the switch to collect the money',
+    PaymentStatus.debited => 'Debited, crediting the recipient',
+    PaymentStatus.settled => 'Money sent',
+    PaymentStatus.credited => 'Recipient credited',
+    PaymentStatus.declined => 'The bank declined this payment',
+    PaymentStatus.reversed => 'Payment reversed: the money is back in your account',
+    PaymentStatus.unknown => 'Waiting for your bank',
+  };
+
   @override
   void dispose() {
     _navTimer?.cancel();
@@ -128,9 +140,9 @@ class _TransferProcessingPageState extends State<TransferProcessingPage> {
 
   @override
   Widget build(BuildContext context) {
-    final failed = _settled && (_error != null || !_state.isSuccess);
+    final failed = _settled && (_error != null || !_status.isSuccess);
     final headline = failed ? 'Payment not completed' : 'Sending money';
-    final subheadline = _error ?? _state.progressLabel;
+    final subheadline = _error ?? _progressLabel(_status);
 
     return PopScope(
       canPop: false,
@@ -158,7 +170,7 @@ class _TransferProcessingPageState extends State<TransferProcessingPage> {
         detailRows: [
           FlowReceiptRow(
             label: 'Status',
-            value: _state.progressLabel,
+            value: _progressLabel(_status),
             valueColor: failed ? const Color(0xFFEF4444) : kTransferInk,
           ),
           FlowReceiptRow(label: 'Amount', value: formatMoney(widget.amount)),

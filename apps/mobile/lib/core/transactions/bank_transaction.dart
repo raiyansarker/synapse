@@ -1,9 +1,10 @@
 // =============================================================================
 // BANK TRANSACTION
 // =============================================================================
-// `GET /api/transactions/{idempotencyKey}` answers one payment as its two legs:
+// `POST /api/transactions` and `GET /api/transactions/{id}` answer one payment as
+// its two legs:
 //
-//   {"idempotencyKey":"…",
+//   {"transactionId":"…",
 //    "outgoing":{"direction":"OUTGOING","sva":"a@brac","rva":"b@brac",
 //                "amount":250.00,"status":"SETTLED",
 //                "createdAt":"…","updatedAt":"…"},
@@ -14,6 +15,7 @@
 // incoming one.
 enum PaymentStatus {
   pending,
+  declined,
   debited,
   reversed,
   settled,
@@ -22,6 +24,7 @@ enum PaymentStatus {
 
   static PaymentStatus parse(Object? raw) => switch ('$raw') {
     'PENDING' => PaymentStatus.pending,
+    'DECLINED' => PaymentStatus.declined,
     'DEBITED' => PaymentStatus.debited,
     'REVERSED' => PaymentStatus.reversed,
     'SETTLED' => PaymentStatus.settled,
@@ -31,6 +34,7 @@ enum PaymentStatus {
 
   String get label => switch (this) {
     PaymentStatus.pending => 'Pending',
+    PaymentStatus.declined => 'Declined',
     PaymentStatus.debited => 'Debited',
     PaymentStatus.reversed => 'Reversed',
     PaymentStatus.settled => 'Settled',
@@ -38,8 +42,20 @@ enum PaymentStatus {
     PaymentStatus.unknown => 'Unknown',
   };
 
+  /// Nothing more is coming: the payment landed, or it did not.
+  bool get isFinal => switch (this) {
+    PaymentStatus.settled ||
+    PaymentStatus.credited ||
+    PaymentStatus.declined ||
+    PaymentStatus.reversed => true,
+    _ => false,
+  };
+
+  bool get isSuccess => this == PaymentStatus.settled || this == PaymentStatus.credited;
+
   /// Money left the account and never arrived: the only state worth a warning.
-  bool get isBad => this == PaymentStatus.reversed;
+  bool get isBad =>
+      this == PaymentStatus.reversed || this == PaymentStatus.declined;
 }
 
 class Participation {
@@ -86,14 +102,14 @@ class Participation {
 }
 
 class BankTransaction {
-  final String idempotencyKey;
+  final String id;
 
   /// The leg held by the bank that answered. Exactly one is normally present.
   final Participation? outgoing;
   final Participation? incoming;
 
   const BankTransaction({
-    required this.idempotencyKey,
+    required this.id,
     this.outgoing,
     this.incoming,
   });
@@ -109,7 +125,7 @@ class BankTransaction {
   factory BankTransaction.fromJson(Object? json) {
     final map = (json is Map) ? json : const {};
     return BankTransaction(
-      idempotencyKey: '${map['idempotencyKey'] ?? ''}',
+      id: '${map['transactionId'] ?? map['idempotencyKey'] ?? ''}',
       outgoing: map['outgoing'] is Map
           ? Participation.fromJson(map['outgoing'])
           : null,
@@ -119,15 +135,15 @@ class BankTransaction {
     );
   }
 
-  /// A payment is only meaningful once a key identifies it.
-  bool get isKnown => idempotencyKey.isNotEmpty && leg != null;
+  /// A payment is only meaningful once the bank's id identifies it.
+  bool get isKnown => id.isNotEmpty && leg != null;
 
   static final RegExp keyPattern = RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
     r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
   );
 
-  /// Whether a row's id can even be an idempotency key: the seeded demo rows use
-  /// `TX-10482`, which no bank would ever resolve.
+  /// Whether a row's id can even be a bank transaction id: the seeded demo rows
+  /// use `TX-10482`, which no bank would ever resolve.
   static bool looksLikeKey(String id) => keyPattern.hasMatch(id);
 }

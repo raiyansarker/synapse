@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../core/transactions/bank_transaction.dart';
-import '../../core/transactions/transaction_service.dart';
+import '../../core/transactions/payment_service.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/transaction.dart';
 import 'widgets/transaction_details_modal.dart';
@@ -17,14 +17,14 @@ import 'widgets/transaction_details_modal.dart';
 // Rows that are seeded demo data (`TX-10482`) can never resolve, so callers send
 // those to the local modal instead — see [showTransactionFor].
 class BankTransactionSheet extends StatefulWidget {
-  final String idempotencyKey;
+  final String transactionId;
 
   /// Injectable for tests; the app uses the shared service.
-  final TransactionService? service;
+  final PaymentService? service;
 
   const BankTransactionSheet({
     super.key,
-    required this.idempotencyKey,
+    required this.transactionId,
     this.service,
   });
 
@@ -33,8 +33,7 @@ class BankTransactionSheet extends StatefulWidget {
 }
 
 class _BankTransactionSheetState extends State<BankTransactionSheet> {
-  late final TransactionService _service =
-      widget.service ?? sharedTransactionService;
+  late final PaymentService _service = widget.service ?? sharedPaymentService;
 
   BankTransaction? _transaction;
   String? _error;
@@ -52,7 +51,7 @@ class _BankTransactionSheetState extends State<BankTransactionSheet> {
       _error = null;
     });
     try {
-      final transaction = await _service.view(widget.idempotencyKey);
+      final transaction = await _service.status(widget.transactionId);
       if (!mounted) return;
       setState(() {
         _transaction = transaction;
@@ -124,7 +123,7 @@ void showTransactionFor(BuildContext context, {required String id, Tx? demo}) {
         reverseDuration: Duration(milliseconds: 170),
         curve: Curves.easeOutCubic,
       ),
-      builder: (_) => BankTransactionSheet(idempotencyKey: id),
+      builder: (_) => BankTransactionSheet(transactionId: id),
     );
     return;
   }
@@ -287,7 +286,7 @@ class _Details extends StatelessWidget {
         const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: _Divider()),
         _Row(
           label: 'Reference',
-          value: transaction.idempotencyKey,
+          value: transaction.id,
           small: true,
         ),
         if (status == PaymentStatus.reversed) ...[

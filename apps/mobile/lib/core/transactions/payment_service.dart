@@ -1,166 +1,115 @@
-import '../config/bank_app.dart';
+import '../auth/session_store.dart';
 import '../network/api_client.dart';
+import 'bank_transaction.dart';
 
 // =============================================================================
-// PAYMENT SERVICE (the UPI switch)
+// PAYMENT SERVICE (this bank)
 // =============================================================================
-// Money does not move between banks here; it is handed to the switch:
+// The app never talks to the UPI switch. It talks to its own bank, which owns
+// the payment and the PIN check:
 //
-//   POST /api/pay       {sva, rva, amount} -> {idempotencyKey}
-//   GET  /api/pay/{id}  -> {state}
+//   POST /api/transactions        {to, amount, pin} -> TransactionView
+//   GET  /api/transactions/{id}                     -> TransactionView
 //
-// The switch then debits the payer's bank, credits the payee's and acknowledges,
-// so a single POST says nothing about the outcome. [awaitCompletion] follows the
-// key until the payment reaches a final state, reporting every move in between.
+// The bank writes the row, publishes the payment to the switch, keeps the
+// switch's key on that row, and answers this app with the row's own state. So a
+// single call is the whole transfer, and [awaitSettlement] follows the id until
+// the bank reports a final status.
 final PaymentService sharedPaymentService = PaymentService();
 
-/// Every state the switch reports, in the order a healthy payment passes them.
-enum PayState {
-  accepted,
-  debitAuthorizationPending,
-  debitAuthorized,
-  debitDeclined,
-  debitAuthorizationFailed,
-  creditAuthorizationPending,
-  creditAuthorized,
-  acknowledging,
-  completed,
-  reversalPending,
-  reversed,
-  reversalFailed,
-  unknown;
-
-  static PayState parse(Object? raw) => switch ('$raw') {
-    'ACCEPTED' => PayState.accepted,
-    'DEBIT_AUTHORIZATION_PENDING' => PayState.debitAuthorizationPending,
-    'DEBIT_AUTHORIZED' => PayState.debitAuthorized,
-    'DEBIT_DECLINED' => PayState.debitDeclined,
-    'DEBIT_AUTHORIZATION_FAILED' => PayState.debitAuthorizationFailed,
-    'CREDIT_AUTHORIZATION_PENDING' => PayState.creditAuthorizationPending,
-    'CREDIT_AUTHORIZED' => PayState.creditAuthorized,
-    'ACKNOWLEDGING' => PayState.acknowledging,
-    'COMPLETED' => PayState.completed,
-    'REVERSAL_PENDING' => PayState.reversalPending,
-    'REVERSED' => PayState.reversed,
-    'REVERSAL_FAILED' => PayState.reversalFailed,
-    _ => PayState.unknown,
-  };
-
-  /// No further change is coming: the payment either landed or it did not.
-  bool get isFinal => switch (this) {
-    PayState.completed ||
-    PayState.reversed ||
-    PayState.debitDeclined ||
-    PayState.debitAuthorizationFailed ||
-    PayState.reversalFailed => true,
-    _ => false,
-  };
-
-  bool get isSuccess => this == PayState.completed;
-
-  /// Short line the send screen shows while it waits.
-  String get progressLabel => switch (this) {
-    PayState.accepted => 'Payment accepted by the switch',
-    PayState.debitAuthorizationPending => 'Asking your bank to debit',
-    PayState.debitAuthorized => 'Debited, crediting the recipient',
-    PayState.creditAuthorizationPending => 'Waiting for the receiving bank',
-    PayState.creditAuthorized => 'Recipient credited, settling',
-    PayState.acknowledging => 'Settling with both banks',
-    PayState.completed => 'Money sent',
-    PayState.reversalPending => 'Reversing the payment',
-    PayState.reversed => 'Payment reversed: money is back in your account',
-    PayState.debitDeclined => 'Your bank declined the payment',
-    PayState.debitAuthorizationFailed => 'Your bank could not be reached',
-    PayState.reversalFailed => 'Payment failed and the reversal failed too',
-    PayState.unknown => 'Waiting for the switch',
-  };
-}
-
 class PaymentService {
-  PaymentService({ApiClient? api})
-    : _api =
-          api ??
-          ApiClient(
-            baseUrl: kBankApp.switchBaseUrl,
-            timeout: const Duration(seconds: 20),
-          );
+  PaymentService({ApiClient? api, SessionStore? store})
+    : _api = api ?? ApiClient(),
+      _store = store ?? SessionStore();
 
   final ApiClient _api;
+  final SessionStore _store;
 
-  /// Asks the switch to move [amount] from [sva] to [rva]. Returns the key the
-  /// switch uses for this payment, which is also what the bank knows it by.
-  Future<String> pay({
-    required String sva,
-    required String rva,
+  /// Sends money to [to]. The PIN is verified by the bank, so a wrong one comes
+  /// back as a 401 and no row is written.
+  Future<BankTransaction> send({
+    required String to,
     required double amount,
+    required String pin,
   }) async {
-    if (sva.isEmpty || rva.isEmpty) {
+    final session = await _store.read();
+    if (session == null) {
       throw const ApiException(
-        title: 'Missing address',
-        detail: 'Both the payer and the recipient need a virtual address.',
+        title: 'Not signed in',
+        detail: 'Sign in again to send money.',
       );
     }
     final data = await _api.post(
-      'api/pay',
+      'api/transactions',
       body: {
-        'sva': sva,
-        'rva': rva,
+        'to': to,
         'amount': double.parse(amount.toStringAsFixed(2)),
+        'pin': pin,
       },
+      authorization: session.authorization,
     );
-    final key = data is Map ? '${data['idempotencyKey'] ?? ''}' : '';
-    if (key.isEmpty) {
+    return _parse(data);
+  }
+
+  /// One payment as this bank recorded it.
+  Future<BankTransaction> status(String transactionId) async {
+    final session = await _store.read();
+    if (session == null) {
       throw const ApiException(
-        title: 'Payment refused',
-        detail: 'The switch answered without an idempotency key.',
+        title: 'Not signed in',
+        detail: 'Sign in again to see this payment.',
       );
     }
-    return key;
+    final data = await _api.get(
+      'api/transactions/${Uri.encodeComponent(transactionId)}',
+      authorization: session.authorization,
+    );
+    return _parse(data);
   }
 
-  Future<PayState> state(String idempotencyKey) async {
-    final data = await _api.get('api/pay/${Uri.encodeComponent(idempotencyKey)}');
-    return PayState.parse(data is Map ? data['state'] : null);
-  }
-
-  /// Polls the key until the payment settles, so the screen can show the real
-  /// steps instead of a spinner with a made-up duration.
-  Future<PayState> awaitCompletion(
-    String idempotencyKey, {
+  /// Polls the bank until the payment reaches a final status. The switch moves
+  /// the money after the bank accepts it, so only the bank's own row knows.
+  Future<BankTransaction> awaitSettlement(
+    String transactionId, {
     Duration interval = const Duration(milliseconds: 900),
     Duration timeout = const Duration(seconds: 45),
-    void Function(PayState state)? onProgress,
+    void Function(BankTransaction transaction)? onProgress,
   }) async {
     final deadline = DateTime.now().add(timeout);
-    var last = PayState.unknown;
-    while (DateTime.now().isBefore(deadline)) {
-      last = await state(idempotencyKey);
-      onProgress?.call(last);
-      if (last.isFinal) return last;
+    var last = await status(transactionId);
+    onProgress?.call(last);
+    while (!last.status.isFinal && DateTime.now().isBefore(deadline)) {
       await Future<void>.delayed(interval);
+      last = await status(transactionId);
+      onProgress?.call(last);
     }
-    // Out of patience, not out of hope: the switch may still settle it, and the
-    // transaction screen reads the bank's own record of the payment.
     return last;
+  }
+
+  BankTransaction _parse(Object? data) {
+    final transaction = BankTransaction.fromJson(data);
+    if (!transaction.isKnown) {
+      throw const ApiException(
+        title: 'Payment not accepted',
+        detail: 'The bank answered without a transaction.',
+      );
+    }
+    return transaction;
   }
 }
 
 /// What the send screen should say when a payment never starts.
 ///
-/// The switch's own wording is used when it explains itself (a refused payment,
-/// a validation failure). A 5xx says nothing useful for a payer, and the honest
-/// thing is that the money did not move: no key came back, so nothing was
-/// recorded and nothing was debited.
+/// The bank's own wording is used whenever it explains itself — a wrong PIN, a
+/// declined transfer, an amount out of range. Only an unexplained failure gets a
+/// generic line, and that line says the honest thing: nothing was sent.
 String paymentFailureMessage(Object error) {
   if (error is ApiException) {
     if (error.statusCode == null) {
-      return 'Could not reach the payment switch, so nothing was sent.';
+      return 'Could not reach your bank, so nothing was sent.';
     }
     if (error.statusCode! >= 500) {
-      return 'The payment switch is having trouble, so nothing was sent. Try again in a moment.';
-    }
-    if (error.isAuthFailure) {
-      return 'The switch refused this payment. Nothing was sent.';
+      return error.message;
     }
     return error.message;
   }
