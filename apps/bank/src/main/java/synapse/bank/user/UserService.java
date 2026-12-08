@@ -1,64 +1,73 @@
 package synapse.bank.user;
 
+import java.io.IOException;
 import lombok.RequiredArgsConstructor;
-import java.io.IOException;import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import synapse.bank.BankIdentity;
 import synapse.bank.account.Account;
-import synapse.bank.account.AccountRepository;
 import synapse.bank.account.dto.AccountResponse;
-import synapse.bank.user.dto.RegisterRequest;
 import synapse.bank.user.dto.UserResponse;
-import synapse.common.exception.ConflictException;
+import synapse.common.exception.ForbiddenException;
 import synapse.common.exception.NotFoundException;
 
 @Service
 @RequiredArgsConstructor
 public class UserService {
+
+  private static final String STAFF_AUTHORITY = "ROLE_" + Role.STAFF.name();
+
   private final UserRepository users;
-  private final AccountRepository accounts;
-  private final PasswordEncoder passwordEncoder;
   private final AvatarStorage avatars;
   private final BankIdentity identity;
 
+  @Transactional(readOnly = true)
+  public UserResponse view(String username) {
+    return toResponse(findByUsername(username));
+  }
+
+  @Transactional(readOnly = true)
+  public UserResponse view(String id, Authentication authentication) {
+    User user = findById(id);
+    requireSelfOrStaff(authentication, user);
+    return toResponse(user);
+  }
+
   @Transactional
-  public UserResponse register(RegisterRequest request) {
-    if (this.users.existsByUsername(request.username())) {
-      throw new ConflictException(
-          "User already exists",
-          "The username " + request.username() + " is taken. Choose another one.");
-    }
-    User user =
-        User.register(request.username(), this.passwordEncoder.encode(request.pin()));
-    Account account = Account.open(request.username());
-    user.assignAccount(account);
-    this.accounts.save(account);
-    this.users.save(user);
+  public UserResponse updateAvatar(String username, byte[] avatar) throws IOException {
+    User user = findByUsername(username);
+    this.avatars.store(user.getId(), avatar);
     return toResponse(user);
   }
 
   @Transactional(readOnly = true)
-  public UserResponse getUser(String id) {
-    return toResponse(findUser(id));
-  }
-
-  @Transactional
-  public UserResponse updateAvatar(String id, byte[] avatar) throws IOException {
-    User user = findUser(id);
-    this.avatars.store(id, avatar);
-    return toResponse(user);
-  }
-
   public byte[] getAvatar(String id) throws IOException {
-    findUser(id);
-    return this.avatars.load(id);
+    return this.avatars.load(findById(id).getId());
   }
 
-  private User findUser(String id) {
+  private User findByUsername(String username) {
+    return this.users
+        .findByUsername(username)
+        .orElseThrow(
+            () ->
+                new NotFoundException(
+                    "User not found", "No user exists with username " + username));
+  }
+
+  private User findById(String id) {
     return this.users
         .findById(id)
         .orElseThrow(() -> new NotFoundException("User not found", "No user exists with id " + id));
+  }
+
+  private static void requireSelfOrStaff(Authentication authentication, User user) {
+    boolean staff =
+        authentication.getAuthorities().stream()
+            .anyMatch(authority -> STAFF_AUTHORITY.equals(authority.getAuthority()));
+    if (!staff && !user.getUsername().equals(authentication.getName())) {
+      throw new ForbiddenException("Forbidden", "You may only read your own profile.");
+    }
   }
 
   private UserResponse toResponse(User user) {
