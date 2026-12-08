@@ -1,0 +1,42 @@
+import 'package:flutter/material.dart';
+
+// =============================================================================
+// BANK APP CONFIG
+// =============================================================================
+// One entry per wallet app. Every bank app ships the same code, the same app id
+// and the same API contract; only the name, the endpoint and the colour change.
+// To add an app: append a config below and point [kBankApp] at it.
+@immutable
+class BankApp {
+  /// Bank name shown throughout the app, e.g. `BRAC Bank`.
+  final String name;
+
+  /// Bank handle used by the API and in handles like `raiyan@brac`.
+  final String handle;
+
+  /// Root URL of this bank's API. Auth and the wallet read from it.
+  final String apiBaseUrl;
+
+  /// The app's brand colour.
+  final Color primaryColor;
+
+  const BankApp({
+    required this.name,
+    required this.handle,
+    required this.apiBaseUrl,
+    required this.primaryColor,
+  });
+}
+
+const BankApp kBracBank = BankApp(
+  name: 'BRAC Bank',
+  handle: 'brac',
+  apiBaseUrl: 'https://brac.synapse.raiyansarker.com/',
+  primaryColor: Color(0xFFEAEAE8),
+);
+
+/// The app this build ships as. Swap for another entry to build that bank.
+const BankApp kBankApp = kBracBank;
+
+/// Every configured app, for pickers and build tooling.
+const List<BankApp> kBankApps = [kBracBank];
