@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../core/auth/auth_service.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/state/app_state.dart';
 import '../../core/state/user_profile_persistence.dart';
@@ -9,33 +11,70 @@ import 'login_page.dart';
 // =============================================================================
 // AUTH WRAPPER
 // =============================================================================
-// Set to false to re-enable the login flow when testing is finished.
-const bool _bypassLoginForTesting = true;
+// Set to true to skip the login screen while testing the wallet.
+const bool _bypassLoginForTesting = false;
 
 class AuthWrapper extends StatefulWidget {
-  const AuthWrapper({super.key});
+  /// Injectable for tests; the app uses the shared service.
+  final AuthService? authService;
+
+  const AuthWrapper({super.key, this.authService});
+
   @override
   State<AuthWrapper> createState() => _AuthWrapperState();
 }
 
 class _AuthWrapperState extends State<AuthWrapper> {
+  late final AuthService _auth = widget.authService ?? sharedAuthService;
+
   bool _isLoading = true;
+
+  /// Guards the sign out listener from re-entry.
+  bool _dropping = false;
 
   @override
   void initState() {
     super.initState();
+    // Anything that signs the user out (the profile screen flips this flag)
+    // must also drop the stored token, or the next cold start would restore it.
+    authNotifier.addListener(_onAuthGateChanged);
     _bootstrap();
+  }
+
+  @override
+  void dispose() {
+    authNotifier.removeListener(_onAuthGateChanged);
+    super.dispose();
+  }
+
+  void _onAuthGateChanged() {
+    if (authNotifier.value || _dropping) return;
+    _dropping = true;
+    _auth.signOut().whenComplete(() => _dropping = false);
   }
 
   Future<void> _bootstrap() async {
     await loadStoredUserProfile();
 
-    if (_bypassLoginForTesting) {
-      authNotifier.value = true;
-    } else {
-      final email = userNotifier.value.email;
-      if (email.isNotEmpty) authNotifier.value = true;
+    // A saved bearer token is what keeps the user signed in. It survives until
+    // the user signs out (which revokes it) or the backend refuses it, so every
+    // cold start re-proves the token against `GET /api/users/me` and picks up a
+    // fresh account. Offline is not a refusal: the app still opens on the cached
+    // session.
+    final session = await _auth.restore();
+    var signedIn = false;
+    if (session != null) {
+      final refreshed = await _auth.verify(session);
+      if (refreshed != null) {
+        AuthService.applySessionToAppState(refreshed);
+        signedIn = true;
+      } else {
+        // The backend refused the token: sign out but keep the cached profile
+        // name, which the next sign in overwrites.
+        await _auth.signOut();
+      }
     }
+    authNotifier.value = _bypassLoginForTesting || signedIn;
 
     if (mounted) {
       setState(() => _isLoading = false);
@@ -52,11 +91,15 @@ class _AuthWrapperState extends State<AuthWrapper> {
       return const AppShell();
     }
     if (_isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator(color: kBlack)));
+      return const Scaffold(
+        backgroundColor: Colors.white,
+        body: Center(child: CircularProgressIndicator(color: kBlack)),
+      );
     }
     return ValueListenableBuilder<bool>(
       valueListenable: authNotifier,
-      builder: (context, _, _) => authNotifier.value ? const AppShell() : const LoginPage(),
+      builder: (context, isSignedIn, _) =>
+          isSignedIn ? const AppShell() : const LoginPage(),
     );
   }
 }
