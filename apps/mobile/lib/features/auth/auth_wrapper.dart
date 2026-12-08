@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/auth/auth_service.dart';
+import '../../core/user/profile_service.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/state/app_state.dart';
 import '../../core/state/user_profile_persistence.dart';
@@ -48,7 +51,13 @@ class _AuthWrapperState extends State<AuthWrapper> {
   }
 
   void _onAuthGateChanged() {
-    if (authNotifier.value || _dropping) return;
+    if (authNotifier.value) {
+      // Signed in, on a cold start or from the sign in screen: pull the account
+      // photo, which belongs to the account and not to this phone.
+      unawaited(_syncAvatar());
+      return;
+    }
+    if (_dropping) return;
     _dropping = true;
     _auth.signOut().whenComplete(() => _dropping = false);
   }
@@ -68,6 +77,9 @@ class _AuthWrapperState extends State<AuthWrapper> {
       if (refreshed != null) {
         AuthService.applySessionToAppState(refreshed);
         signedIn = true;
+        // The gate is already true on a cold start, so the listener below will
+        // not fire: pull the account photo here as well.
+        unawaited(_syncAvatar());
       } else {
         // The backend refused the token: sign out but keep the cached profile
         // name, which the next sign in overwrites.
@@ -82,6 +94,19 @@ class _AuthWrapperState extends State<AuthWrapper> {
         checkLoanAutoDeduction();
         checkSavingsAutoCut();
       });
+    }
+  }
+
+  Future<void> _syncAvatar() async {
+    try {
+      final path = await sharedProfileService.downloadAvatarToDisk(
+        replacePath: userNotifier.value.avatarPath,
+      );
+      if (path != null) {
+        userNotifier.value = userNotifier.value.copyWith(avatarPath: path);
+      }
+    } catch (_) {
+      // Offline: the cached photo (or the default one) stays.
     }
   }
 
