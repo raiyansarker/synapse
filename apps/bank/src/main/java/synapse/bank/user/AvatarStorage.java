@@ -42,6 +42,14 @@ public class AvatarStorage {
     }
   }
 
+  public void delete(String userId) {
+    try {
+      Files.deleteIfExists(this.path(userId));
+    } catch (IOException ignored) {
+      // Nothing to clean up.
+    }
+  }
+
   public boolean exists(String userId) {
     return Files.exists(this.path(userId));
   }

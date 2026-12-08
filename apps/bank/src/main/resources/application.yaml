@@ -4,6 +4,12 @@ server:
 spring:
   application:
     name: bank
+  servlet:
+    multipart:
+      # AvatarStorage accepts 2 MB; without this Tomcat refuses anything over 1 MB
+      # before the request reaches us.
+      max-file-size: 2MB
+      max-request-size: 3MB
   datasource:
     url: ${SPRING_DATASOURCE_URL}
     username: ${SPRING_DATASOURCE_USERNAME}

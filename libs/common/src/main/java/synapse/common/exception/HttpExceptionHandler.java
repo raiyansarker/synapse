@@ -13,6 +13,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import synapse.common.api.ApiError;
 import synapse.common.api.ApiMetaFactory;
@@ -55,6 +56,14 @@ public class HttpExceptionHandler {
           "Bad Request",
           "Missing required parameter: " + missingParameter.getParameterName(),
           List.of(Map.of("parameter", missingParameter.getParameterName())));
+    }
+
+    if (exception instanceof MaxUploadSizeExceededException) {
+      return build(
+          HttpStatus.PAYLOAD_TOO_LARGE,
+          "Photo too large",
+          "Pick an image under 2 MB. A phone photo usually needs shrinking first.",
+          List.of());
     }
 
     if (exception instanceof HttpMessageNotReadableException) {
