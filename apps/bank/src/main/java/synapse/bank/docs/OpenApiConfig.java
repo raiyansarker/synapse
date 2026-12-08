@@ -39,8 +39,11 @@ public class OpenApiConfig {
         .components(
             new Components()
                 .addSecuritySchemes(
-                    "basicAuth", new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("basic")))
-        .addSecurityItem(new SecurityRequirement().addList("basicAuth"));
+                    "bearerAuth",
+                    new SecurityScheme()
+                        .type(SecurityScheme.Type.HTTP)
+                        .scheme("bearer")))
+        .addSecurityItem(new SecurityRequirement().addList("bearerAuth"));
   }
 
   @Bean
@@ -71,14 +74,17 @@ public class OpenApiConfig {
       for (Map.Entry<String, PathItem> path : openApi.getPaths().entrySet()) {
         for (Map.Entry<PathItem.HttpMethod, Operation> op : path.getValue().readOperationsMap().entrySet()) {
           Operation operation = op.getValue();
-          boolean open =
-              (path.getKey().equals("/api/users") && op.getKey() == PathItem.HttpMethod.POST)
-                  || path.getKey().equals("/docs");
+          boolean open = isOpen(op.getKey(), path.getKey());
           if (open) {
             operation.setSecurity(List.of());
           }
           if (operation.getResponses() == null) {
             operation.setResponses(new io.swagger.v3.oas.models.responses.ApiResponses());
+          }
+          if (!open && !operation.getResponses().containsKey("401")) {
+            operation
+                .getResponses()
+                .addApiResponse("401", errorResponse("Unauthorized", errorRef, metaRef));
           }
           if (!open && !operation.getResponses().containsKey("403")) {
             operation.getResponses().addApiResponse("403", errorResponse("Forbidden", errorRef, metaRef));
@@ -115,6 +121,12 @@ public class OpenApiConfig {
         }
       }
     };
+  }
+
+  private static boolean isOpen(PathItem.HttpMethod method, String path) {
+    return path.equals("/docs")
+        || (method == PathItem.HttpMethod.POST
+            && (path.equals("/api/auth/register") || path.equals("/api/auth/login")));
   }
 
   private static io.swagger.v3.oas.models.responses.ApiResponse errorResponse(
