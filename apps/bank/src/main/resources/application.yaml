@@ -28,6 +28,9 @@ bank:
   storage:
     avatars-dir: ${AVATAR_STORAGE_DIR:data/avatars}
 
+upi:
+  base-url: ${UPI_BASE_URL:http://localhost:8080}
+
 logging:
   level:
     com.zaxxer.hikari: WARN

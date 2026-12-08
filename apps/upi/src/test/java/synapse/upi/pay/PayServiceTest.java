@@ -3,6 +3,7 @@ package synapse.upi.pay;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -43,12 +44,39 @@ class PayServiceTest {
         new AcceptPayRequest("wow@brac", new BigDecimal("99.99"), "bruh@city");
     when(ledgerRepository.save(any(Ledger.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-    String id = payService.accept(request);
+    String id = payService.accept(request, null);
 
     ArgumentCaptor<PayId> published = ArgumentCaptor.forClass(PayId.class);
     verify(producer).publishDebitAuthorization(published.capture());
 
     assertEquals(id, published.getValue().id());
+  }
+
+  @Test
+  void acceptKeepsTheCallerKey() {
+    AcceptPayRequest request =
+        new AcceptPayRequest("wow@brac", new BigDecimal("99.99"), "bruh@city");
+    when(ledgerRepository.findById("payer-key")).thenReturn(Optional.empty());
+    when(ledgerRepository.save(any(Ledger.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+    String id = payService.accept(request, "payer-key");
+
+    assertEquals("payer-key", id);
+    ArgumentCaptor<Ledger> saved = ArgumentCaptor.forClass(Ledger.class);
+    verify(ledgerRepository).save(saved.capture());
+    assertEquals("payer-key", saved.getValue().getId());
+  }
+
+  @Test
+  void acceptReturnsTheSameKeyWithoutPublishingTwice() {
+    AcceptPayRequest request =
+        new AcceptPayRequest("wow@brac", new BigDecimal("99.99"), "bruh@city");
+    Ledger existing = Ledger.accepted("payer-key", "wow@brac", "bruh@city", new BigDecimal("99.99"));
+    when(ledgerRepository.findById("payer-key")).thenReturn(Optional.of(existing));
+
+    assertEquals("payer-key", payService.accept(request, "payer-key"));
+    verify(ledgerRepository, never()).save(any(Ledger.class));
+    verify(producer, never()).publishDebitAuthorization(any(PayId.class));
   }
 
   @Test

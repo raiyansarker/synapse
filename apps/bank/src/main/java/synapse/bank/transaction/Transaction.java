@@ -97,6 +97,11 @@ public class Transaction {
         TransactionStatus.CREDITED);
   }
 
+  public void markDeclined() {
+    this.requireStatus(TransactionStatus.PENDING, "decline");
+    this.status = TransactionStatus.DECLINED;
+  }
+
   public void markDebited() {
     this.requireStatus(TransactionStatus.PENDING, "debit");
     this.status = TransactionStatus.DEBITED;

@@ -5,6 +5,7 @@ import jakarta.persistence.Converter;
 
 public enum TransactionStatus {
   PENDING,
+  DECLINED,
   DEBITED,
   REVERSED,
   SETTLED,

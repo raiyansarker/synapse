@@ -63,7 +63,19 @@ public class Ledger {
       String rva,
       BigDecimal amount
   ) {
-    return new Ledger(UUID.randomUUID().toString(), sva, rva, amount, PaymentState.ACCEPTED);
+    return accepted(UUID.randomUUID().toString(), sva, rva, amount);
+  }
+
+  public static Ledger accepted(
+      String id,
+      String sva,
+      String rva,
+      BigDecimal amount
+  ) {
+    if (id == null || id.isBlank() || id.length() > 36) {
+      throw new IllegalArgumentException("id is required (max 36 characters)");
+    }
+    return new Ledger(id, sva, rva, amount, PaymentState.ACCEPTED);
   }
 
   public void transitionTo(PaymentState state) {

@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import synapse.common.VirtualAddress;
@@ -34,7 +35,10 @@ public class Pay {
   public AcceptPayResponse acceptPay(
       @Valid
       @RequestBody
-      AcceptPayRequest request
+      AcceptPayRequest request,
+
+      @RequestHeader(value = "Idempotency-Key", required = false)
+      String idempotencyKey
   ) {
 
     VirtualAddress sva = VirtualAddress.parse(request.sva());
@@ -48,7 +52,7 @@ public class Pay {
             )
         );
 
-    return new AcceptPayResponse(payService.accept(request));
+    return new AcceptPayResponse(payService.accept(request, idempotencyKey));
   }
 
   /** get the payment from the ledger using id */
