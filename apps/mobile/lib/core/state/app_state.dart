@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../config/bank_app.dart';
 import '../constants/app_brand_theme.dart';
 import '../constants/app_colors.dart';
 import '../../models/user_state.dart';
@@ -10,8 +11,10 @@ import '../../models/transaction.dart';
 // Auth state (defaulted to true for testing to bypass login)
 final ValueNotifier<bool> authNotifier = ValueNotifier(true);
 final ValueNotifier<int> shellTabIndex = ValueNotifier(0);
-// Brand look: set coral or purple here (no in-app toggle).
-final ValueNotifier<AppBrandVariant> appBrandVariantNotifier = ValueNotifier(AppBrandVariant.coral);
+// Brand look: set warmGrey, coral or purple here (no in-app toggle).
+/// Starts on the palette of the bank this build ships as.
+final ValueNotifier<AppBrandVariant> appBrandVariantNotifier =
+    ValueNotifier(kBankApp.brandVariant);
 final ValueNotifier<UserState> userNotifier = ValueNotifier(
   const UserState(name: kHardcodedName),
 );

@@ -9,6 +9,7 @@ import 'bank_transaction.dart';
 // the payment and the PIN check:
 //
 //   POST /api/transactions        {to, amount, pin} -> TransactionView
+//   GET  /api/transactions                          -> a page of TransactionViews
 //   GET  /api/transactions/{id}                     -> TransactionView
 //
 // The bank writes the row, publishes the payment to the switch, keeps the
@@ -49,6 +50,28 @@ class PaymentService {
       authorization: session.authorization,
     );
     return _parse(data);
+  }
+
+  /// `GET /api/transactions`: everything this account took part in, newest
+  /// first. [cursor] is the last row of the previous page, so a payment that
+  /// arrives mid-scroll cannot shift the rows under the reader.
+  Future<TransactionPage> history({int limit = 30, String? cursor}) async {
+    final session = await _store.read();
+    if (session == null) {
+      throw const ApiException(
+        title: 'Not signed in',
+        detail: 'Sign in again to see your payments.',
+      );
+    }
+    final query = StringBuffer('?limit=$limit');
+    if (cursor != null && cursor.isNotEmpty) {
+      query.write('&cursor=${Uri.encodeQueryComponent(cursor)}');
+    }
+    final data = await _api.get(
+      'api/transactions$query',
+      authorization: session.authorization,
+    );
+    return TransactionPage.fromJson(data);
   }
 
   /// One payment as this bank recorded it.
@@ -95,6 +118,30 @@ class PaymentService {
       );
     }
     return transaction;
+  }
+}
+
+/// One page of the account's history, plus the cursor for the page after it.
+class TransactionPage {
+  final List<BankTransaction> items;
+
+  /// Null when the bank has nothing more to give.
+  final String? nextCursor;
+
+  const TransactionPage({required this.items, this.nextCursor});
+
+  factory TransactionPage.fromJson(Object? json) {
+    final map = (json is Map) ? json : const {};
+    final raw = map['items'];
+    final items = <BankTransaction>[
+      if (raw is List)
+        for (final item in raw) BankTransaction.fromJson(item),
+    ];
+    final cursor = '${map['nextCursor'] ?? ''}';
+    return TransactionPage(
+      items: items.where((item) => item.isKnown).toList(),
+      nextCursor: cursor.isEmpty ? null : cursor,
+    );
   }
 }
 

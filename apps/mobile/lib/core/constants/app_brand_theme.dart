@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// Home hero + chrome accent: warm coral (default) or purple.
-enum AppBrandVariant { coral, purple }
+/// Home hero + chrome accent. Each bank app ships one of these palettes.
+enum AppBrandVariant { warmGrey, coral, purple }
 
 @immutable
 class AppBrandPalette {
@@ -56,7 +56,7 @@ class AppBrandPalette {
       : const Color(0xFF000000).withValues(alpha: 0.20);
 }
 
-const AppBrandPalette kCoralBrandPalette = AppBrandPalette(
+const AppBrandPalette kWarmGreyPalette = AppBrandPalette(
   accent: Color(0xFFEAEAE8),
   gradientStart: Color(0xFFF3F2F0),
   gradientMid: Color(0xFFEAEAE8),
@@ -68,6 +68,22 @@ const AppBrandPalette kCoralBrandPalette = AppBrandPalette(
   animColor3A: Color(0xFFD8D6D2),
   animColor3B: Color(0xFFD0CEC9),
   navBarShadow: Color(0xFFB5B3B0),
+  activitySheet: Color(0xFFFFFFFF),
+);
+
+/// The sunset coral the app shipped with, used by the banks that carry it.
+const AppBrandPalette kCoralPalette = AppBrandPalette(
+  accent: Color(0xFFD36540),
+  gradientStart: Color(0xFFE26842),
+  gradientMid: Color(0xFFC74C2B),
+  gradientEnd: Color(0xFFA52C16),
+  animColor1A: Color(0xFFE26842),
+  animColor1B: Color(0xFFC74C2B),
+  animColor2A: Color(0xFFC74C2B),
+  animColor2B: Color(0xFFA52C16),
+  animColor3A: Color(0xFFA52C16),
+  animColor3B: Color(0xFF8C2110),
+  navBarShadow: Color(0xFF8C2110),
   activitySheet: Color(0xFFFFFFFF),
 );
 
@@ -88,8 +104,10 @@ const AppBrandPalette kPurpleBrandPalette = AppBrandPalette(
 
 AppBrandPalette brandPaletteFor(AppBrandVariant variant) {
   switch (variant) {
+    case AppBrandVariant.warmGrey:
+      return kWarmGreyPalette;
     case AppBrandVariant.coral:
-      return kCoralBrandPalette;
+      return kCoralPalette;
     case AppBrandVariant.purple:
       return kPurpleBrandPalette;
   }

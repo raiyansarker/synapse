@@ -45,4 +45,5 @@ Future<void> _refreshTransactions() async {
   } catch (_) {
     // Offline: the list keeps the rows it already had.
   }
+  ensureStatusPolling();
 }
