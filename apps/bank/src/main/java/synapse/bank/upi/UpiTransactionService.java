@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import synapse.bank.account.Account;
+import synapse.bank.contact.ContactService;
 import synapse.bank.account.AccountRepository;
 import synapse.bank.account.InsufficientFundsException;
 import synapse.bank.ledger.Ledger;
@@ -34,6 +35,7 @@ public class UpiTransactionService {
   private final NotificationService notifications;
   private final UserRepository users;
   private final BankIdentity identity;
+  private final ContactService contacts;
 
   @Transactional
   public OperationResponse debit(String idempotencyKey) {
@@ -86,6 +88,7 @@ public class UpiTransactionService {
         account.getVirtualAddress(),
         "Payment received",
         "Received " + amount(request.amount()) + " from " + request.sva());
+    this.contacts.record(VirtualAddress.parse(request.rva()).username(), request.sva());
     log.info("Credit applied for key={} rva={} amount={}",
         idempotencyKey, request.rva(), request.amount());
     return OperationResponse.approved();

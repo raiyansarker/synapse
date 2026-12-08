@@ -8,7 +8,9 @@ import org.springframework.transaction.annotation.Transactional;
 import synapse.bank.BankIdentity;
 import synapse.bank.account.Account;
 import synapse.bank.account.dto.AccountResponse;
+import synapse.bank.user.dto.UserCardResponse;
 import synapse.bank.user.dto.UserResponse;
+import synapse.common.VirtualAddress;
 import synapse.common.exception.ForbiddenException;
 import synapse.common.exception.NotFoundException;
 
@@ -25,6 +27,43 @@ public class UserService {
   @Transactional(readOnly = true)
   public UserResponse view(String username) {
     return toResponse(findByUsername(username));
+  }
+
+  /**
+   * `GET /api/users/lookup?address=name@bank`: the person behind a handle, but
+   * only when they belong to this bank. Another bank's customer answers exactly
+   * like an unknown handle, so this route cannot be used to probe who exists
+   * elsewhere.
+   */
+  @Transactional(readOnly = true)
+  public UserCardResponse lookup(String address) {
+    String normalized;
+    try {
+      normalized = VirtualAddress.parse(address).toString();
+    } catch (IllegalArgumentException ex) {
+      throw new NotFoundException("User not found", "No user exists with address " + address);
+    }
+    if (!this.identity.owns(normalized)) {
+      throw new NotFoundException("User not found", "No user exists with address " + address);
+    }
+    return this.users
+        .findByUsername(VirtualAddress.parse(normalized).username())
+        .map(this::toCard)
+        .orElseThrow(
+            () ->
+                new NotFoundException(
+                    "User not found", "No user exists with address " + normalized));
+  }
+
+  @Transactional(readOnly = true)
+  public UserCardResponse cardOf(String username) {
+    return this.users
+        .findByUsername(username)
+        .map(this::toCard)
+        .orElseThrow(
+            () ->
+                new NotFoundException(
+                    "User not found", "No user exists with username " + username));
   }
 
   @Transactional(readOnly = true)
@@ -44,6 +83,14 @@ public class UserService {
   @Transactional(readOnly = true)
   public byte[] getAvatar(String id) throws IOException {
     return this.avatars.load(findById(id).getId());
+  }
+
+  private UserCardResponse toCard(User user) {
+    return new UserCardResponse(
+        user.getId(),
+        user.getUsername(),
+        this.identity.address(user.getUsername()),
+        this.avatars.exists(user.getId()));
   }
 
   private User findByUsername(String username) {
