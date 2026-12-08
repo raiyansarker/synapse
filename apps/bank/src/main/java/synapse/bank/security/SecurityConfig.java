@@ -1,59 +1,64 @@
 package synapse.bank.security;
 
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import synapse.bank.auth.BearerTokenFilter;
 import synapse.bank.user.DatabaseUserDetailsService;
-import tools.jackson.databind.json.JsonMapper;
-import synapse.common.api.ApiError;
-import synapse.common.api.ApiMetaFactory;
-import synapse.common.api.ApiResponse;
+import synapse.bank.user.UserRepository;
 
 @Configuration
 public class SecurityConfig {
 
+  private static final String REGISTER = "/api/auth/register";
+  private static final String LOGIN = "/api/auth/login";
+
   @Bean
   SecurityFilterChain securityFilterChain(
       HttpSecurity http,
-      ApiMetaFactory metaFactory,
-      JsonMapper jsonMapper
+      ApiErrors errors,
+      UserRepository users
   ) throws Exception {
+    AuthenticationEntryPoint unauthorized = errors.unauthorized("Authentication is required.");
+    AccessDeniedHandler forbidden = errors.forbidden("Access is denied.");
+
     return http
-        .csrf(csrf -> csrf.disable())
+        .csrf(AbstractHttpConfigurer::disable)
+        .formLogin(AbstractHttpConfigurer::disable)
+        .httpBasic(AbstractHttpConfigurer::disable)
+        .logout(AbstractHttpConfigurer::disable)
+        .requestCache(AbstractHttpConfigurer::disable)
+        .sessionManagement(
+            session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .addFilterBefore(new BearerTokenFilter(users), AnonymousAuthenticationFilter.class)
         .authorizeHttpRequests(
             auth ->
                 auth
-                    .requestMatchers(HttpMethod.POST, "/api/users")
+                    .requestMatchers(HttpMethod.POST, REGISTER, LOGIN)
                     .permitAll()
-                    .requestMatchers("/docs", "/v3/api-docs", "/v3/api-docs/**")
+                    .requestMatchers("/docs", "/v3/api-docs", "/v3/api-docs/**", "/error")
                     .permitAll()
                     .requestMatchers("/api/upi/**")
                     .permitAll()
                     .anyRequest()
                     .authenticated())
-        .httpBasic(Customizer.withDefaults())
         .exceptionHandling(
-            e ->
-                e.authenticationEntryPoint(
-                        (req, res, ex) ->
-                            writeError(
-                                res, metaFactory, jsonMapper, HttpStatus.FORBIDDEN,
-                                "Forbidden", "Authentication is required"))
-                    .accessDeniedHandler(
-                        (req, res, ex) ->
-                            writeError(
-                                res, metaFactory, jsonMapper, HttpStatus.FORBIDDEN,
-                                "Forbidden", "Access is denied")))
+            handling ->
+                handling
+                    .authenticationEntryPoint(unauthorized)
+                    .accessDeniedHandler(forbidden))
         .build();
   }
 
@@ -72,19 +77,8 @@ public class SecurityConfig {
     return provider;
   }
 
-  private static void writeError(
-      HttpServletResponse response,
-      ApiMetaFactory metaFactory,
-      JsonMapper jsonMapper,
-      HttpStatus status,
-      String title,
-      String detail
-  ) throws IOException {
-    response.setStatus(status.value());
-    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-    jsonMapper.writeValue(
-        response.getWriter(),
-        ApiResponse.fail(
-            ApiError.builder().title(title).detail(detail).build(), metaFactory.current()));
+  @Bean
+  AuthenticationManager authenticationManager(DaoAuthenticationProvider provider) {
+    return new ProviderManager(provider);
   }
 }

@@ -21,6 +21,8 @@ spring:
 bank:
   identifier: ${BANK_IDENTIFIER:}
   name: ${BANK_NAME:}
+  auth:
+    token-ttl: PT12H
   push:
     service-account: ${FIREBASE_SERVICE_ACCOUNT:}
   storage:

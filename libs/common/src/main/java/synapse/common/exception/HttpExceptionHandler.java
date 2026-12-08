@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -31,7 +32,8 @@ public class HttpExceptionHandler {
           httpError.getStatus(),
           httpError.getTitle(),
           httpError.getDetail(),
-          httpError.getReasons());
+          httpError.getReasons(),
+          headers(httpError));
     }
 
     if (exception instanceof MethodArgumentNotValidException validationException) {
@@ -81,8 +83,28 @@ public class HttpExceptionHandler {
 
   private ResponseEntity<ApiResponse<Void>> build(
       HttpStatus status, String title, String detail, List<Map<String, String>> reasons) {
+    return build(status, title, detail, reasons, HttpHeaders.EMPTY);
+  }
+
+  private ResponseEntity<ApiResponse<Void>> build(
+      HttpStatus status,
+      String title,
+      String detail,
+      List<Map<String, String>> reasons,
+      HttpHeaders headers
+  ) {
     ApiError error = ApiError.builder().title(title).detail(detail).reasons(reasons).build();
 
-    return ResponseEntity.status(status).body(ApiResponse.fail(error, metaFactory.current()));
+    return ResponseEntity.status(status)
+        .headers(headers)
+        .body(ApiResponse.fail(error, metaFactory.current()));
+  }
+
+  private static HttpHeaders headers(HttpError httpError) {
+    HttpHeaders headers = new HttpHeaders();
+    if (httpError instanceof UnauthorizedException) {
+      headers.set(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+    }
+    return headers;
   }
 }

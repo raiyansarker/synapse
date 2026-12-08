@@ -68,6 +68,18 @@ Run with the same environment variables as `bootRun` (see Environment above).
 Avatars are written under `AVATAR_STORAGE_DIR` (default `data/avatars`) — mount
 a persistent volume there in deployment, the container filesystem is ephemeral.
 
+## Authentication
+
+Registration and sign-in live under `/api/auth`. Both answer with an access token, a UUID kept in the `users` table, valid for `bank.auth.token-ttl` (12 hours). Send it back as `Authorization: Bearer <token>`; it is checked on every request and stops working at `expiresAt` or after logout. One session per customer: signing in again replaces the token.
+
+| Endpoint | Answer |
+| --- | --- |
+| `POST /api/auth/register` | `201`, `Location: /api/users/me`, body `{ accessToken, tokenType, expiresAt, user }`. `409` if the username is taken, `400` if the body is invalid. |
+| `POST /api/auth/login` | `200` with the same body. `401` for a wrong username or pin, and the answer does not say which one was wrong. |
+| `POST /api/auth/logout` | `204`. The token is revoked. |
+
+Requests without a usable token answer `401` with `WWW-Authenticate: Bearer`; a request by a signed-in customer for another customer's profile answers `403`. `/api/users/me` and `/api/users/me/avatar` are the only self-service profile routes. `/api/upi/**` stays open, for the switch.
+
 ## Run
 
 From this directory:
