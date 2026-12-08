@@ -21,6 +21,7 @@ cp .env.example .env
 | `SPRING_DATASOURCE_PASSWORD` | Database password |
 | `FIREBASE_SERVICE_ACCOUNT` | Path to the Firebase service-account JSON key for push notifications — or the JSON itself inline (multiline). Leave empty to disable push. |
 | `AVATAR_STORAGE_DIR` | Directory for uploaded avatars. Mount a persistent volume here in deployment. |
+| `UPI_BASE_URL` | Where the switch listens, used when a customer sends money. Defaults to `http://localhost:8080`. |
 
 `application.yaml` references those names directly:
 
@@ -77,6 +78,30 @@ Registration and sign-in live under `/api/auth`. Both answer with an access toke
 | `POST /api/auth/register` | `201`, `Location: /api/users/me`, body `{ accessToken, tokenType, expiresAt, user }`. `409` if the username is taken, `400` if the body is invalid. |
 | `POST /api/auth/login` | `200` with the same body. `401` for a wrong username or pin, and the answer does not say which one was wrong. |
 | `POST /api/auth/logout` | `204`. The token is revoked. |
+
+## Sending money
+
+`POST /api/transactions` moves money out of the signed-in customer's account. Send an `Idempotency-Key` header and a body of `{ "to": "name@bank", "amount": 250.00 }`.
+
+```bash
+curl -i -X POST localhost:9090/api/transactions \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Idempotency-Key: 7f5c1b8e-..." \
+  -H 'Content-Type: application/json' \
+  -d '{"to":"raiyan@ucb","amount":250.00}'
+```
+
+The answer is `202` with `{ idempotencyKey, outgoing: { sva, rva, amount, status, ... } }`; the payment is recorded `PENDING` and published to the switch, which debits this account, credits the payee and acknowledges asynchronously. Poll `GET /api/transactions/{idempotencyKey}` until the status settles:
+
+| Status | Meaning |
+| --- | --- |
+| `PENDING` | Accepted here, the switch has not finished. |
+| `DECLINED` | The debit bounced, for example not enough money. Nothing moved. |
+| `DEBITED` | Money left the account, the payee's credit is in flight. |
+| `SETTLED` | The switch acknowledged; the payment is complete. |
+| `REVERSED` | The payee's credit failed and the debit was returned. |
+
+Repeating the same `Idempotency-Key` with the same body answers `200` with the current state instead of paying twice; reusing it for a different payee or amount answers `409`. A switch that cannot be reached answers `503`, and retrying with the same key republishes.
 
 Requests without a usable token answer `401` with `WWW-Authenticate: Bearer`; a request by a signed-in customer for another customer's profile answers `403`. `/api/users/me` and `/api/users/me/avatar` are the only self-service profile routes. `/api/upi/**` stays open, for the switch.
 
