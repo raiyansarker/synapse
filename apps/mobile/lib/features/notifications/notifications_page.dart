@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+
 import '../../core/constants/app_colors.dart';
+import '../../core/notifications/app_notification.dart';
 import '../../core/state/app_state.dart';
+import '../../core/state/wallet_refresh.dart';
 import '../../core/utils/formatters.dart';
 
 // =============================================================================
@@ -14,13 +17,18 @@ class NotificationsPage extends StatefulWidget {
   State<NotificationsPage> createState() => _NotificationsPageState();
 }
 
-class _NotificationsPageState extends State<NotificationsPage> with SingleTickerProviderStateMixin {
+class _NotificationsPageState extends State<NotificationsPage>
+    with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-  final Set<String> _readIds = {'read_1', 'read_2', 'read_3', 'read_4'};
+
+  /// What this phone has already shown as read. The bank stores no read flag, so
+  /// it lives on the device, per account, and survives a restart.
+  Set<String> _readIds = {};
 
   @override
   void initState() {
     super.initState();
+    _loadReadIds();
     _tabController = TabController(length: 2, vsync: this);
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging) setState(() {});
@@ -33,17 +41,28 @@ class _NotificationsPageState extends State<NotificationsPage> with SingleTicker
     super.dispose();
   }
 
+  Future<void> _loadReadIds() async {
+    final ids = await loadReadIds(userNotifier.value.virtualAddress);
+    if (!mounted) return;
+    setState(() => _readIds = ids);
+  }
+
+  void _persistReadIds() =>
+      saveReadIds(userNotifier.value.virtualAddress, _readIds);
+
   void _markAllAsRead(List<_NotificationItem> allItems) {
     setState(() {
       for (final item in allItems) {
         _readIds.add(item.id);
       }
     });
+    _persistReadIds();
   }
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.paddingOf(context).bottom + (widget.embedded ? 100 : 20);
+    final bottomInset =
+        MediaQuery.paddingOf(context).bottom + (widget.embedded ? 100 : 20);
 
     return Scaffold(
       backgroundColor: kWhite,
@@ -65,7 +84,7 @@ class _NotificationsPageState extends State<NotificationsPage> with SingleTicker
         actions: [
           AnimatedBuilder(
             animation: Listenable.merge([
-              transactionsNotifier,
+              notificationsNotifier,
               loanNotifier,
               missedSavingsNotifier,
             ]),
@@ -97,8 +116,14 @@ class _NotificationsPageState extends State<NotificationsPage> with SingleTicker
                 controller: _tabController,
                 labelColor: const Color(0xFF0F172A),
                 unselectedLabelColor: const Color(0xFF94A3B8),
-                labelStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                unselectedLabelStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+                labelStyle: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+                unselectedLabelStyle: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                ),
                 indicatorColor: const Color(0xFF0F172A),
                 indicatorWeight: 2,
                 indicatorSize: TabBarIndicatorSize.tab,
@@ -114,23 +139,35 @@ class _NotificationsPageState extends State<NotificationsPage> with SingleTicker
       ),
       body: AnimatedBuilder(
         animation: Listenable.merge([
-          transactionsNotifier,
+          notificationsNotifier,
           loanNotifier,
           loanDueDateNotifier,
           missedSavingsNotifier,
         ]),
         builder: (context, _) {
           final allItems = _buildAllItems();
-          final readItems = allItems.where((e) => _readIds.contains(e.id)).toList();
-          final unreadItems = allItems.where((e) => !_readIds.contains(e.id)).toList();
+          final readItems = allItems
+              .where((e) => _readIds.contains(e.id))
+              .toList();
+          final unreadItems = allItems
+              .where((e) => !_readIds.contains(e.id))
+              .toList();
 
           return TabBarView(
             controller: _tabController,
             children: [
               // Read Tab
-              _buildList(readItems, isUnreadTab: false, bottomInset: bottomInset),
+              _buildList(
+                readItems,
+                isUnreadTab: false,
+                bottomInset: bottomInset,
+              ),
               // Unread Tab
-              _buildList(unreadItems, isUnreadTab: true, bottomInset: bottomInset),
+              _buildList(
+                unreadItems,
+                isUnreadTab: true,
+                bottomInset: bottomInset,
+              ),
             ],
           );
         },
@@ -138,31 +175,48 @@ class _NotificationsPageState extends State<NotificationsPage> with SingleTicker
     );
   }
 
-  Widget _buildList(List<_NotificationItem> items, {required bool isUnreadTab, required double bottomInset}) {
+  Widget _buildList(
+    List<_NotificationItem> items, {
+    required bool isUnreadTab,
+    required double bottomInset,
+  }) {
     if (items.isEmpty) {
       return const _EmptyNotificationView();
     }
 
     final todayItems = items.where((e) => e.section == _Section.today).toList();
-    final yesterdayItems = items.where((e) => e.section == _Section.yesterday).toList();
-    final earlierItems = items.where((e) => e.section == _Section.earlier).toList();
+    final yesterdayItems = items
+        .where((e) => e.section == _Section.yesterday)
+        .toList();
+    final earlierItems = items
+        .where((e) => e.section == _Section.earlier)
+        .toList();
 
-    return ListView(
-      padding: EdgeInsets.only(top: 8, bottom: bottomInset),
-      children: [
-        if (todayItems.isNotEmpty) ...[
-          const _SectionLabel('Today'),
-          ...todayItems.map((item) => _buildRow(item, showDot: isUnreadTab)),
+    return RefreshIndicator(
+      onRefresh: refreshWallet,
+      color: const Color(0xFF1D77FF),
+      child: ListView(
+        padding: EdgeInsets.only(top: 8, bottom: bottomInset),
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          if (todayItems.isNotEmpty) ...[
+            const _SectionLabel('Today'),
+            ...todayItems.map((item) => _buildRow(item, showDot: isUnreadTab)),
+          ],
+          if (yesterdayItems.isNotEmpty) ...[
+            const _SectionLabel('Yesterday'),
+            ...yesterdayItems.map(
+              (item) => _buildRow(item, showDot: isUnreadTab),
+            ),
+          ],
+          if (earlierItems.isNotEmpty) ...[
+            const _SectionLabel('Earlier'),
+            ...earlierItems.map(
+              (item) => _buildRow(item, showDot: isUnreadTab),
+            ),
+          ],
         ],
-        if (yesterdayItems.isNotEmpty) ...[
-          const _SectionLabel('Yesterday'),
-          ...yesterdayItems.map((item) => _buildRow(item, showDot: isUnreadTab)),
-        ],
-        if (earlierItems.isNotEmpty) ...[
-          const _SectionLabel('Earlier'),
-          ...earlierItems.map((item) => _buildRow(item, showDot: isUnreadTab)),
-        ],
-      ],
+      ),
     );
   }
 
@@ -176,34 +230,25 @@ class _NotificationsPageState extends State<NotificationsPage> with SingleTicker
             _readIds.add(item.id);
           }
         });
+        _persistReadIds();
       },
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Left: User Photo (for transactions) OR Minimal Icon (for system alerts)
-            if (item.avatarUrl != null)
-              CircleAvatar(
-                radius: 19,
-                backgroundColor: const Color(0xFFF1F5F9),
-                backgroundImage: NetworkImage(item.avatarUrl!),
-              )
-            else
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFF1F5F9)),
-                ),
-                child: Icon(
-                  item.icon,
-                  size: 19,
-                  color: const Color(0xFF334155),
-                ),
+            // Left: a plain icon. The bank's rows carry no photo, and a stand-in
+            // stranger's face on a payment is worse than no face at all.
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFF1F5F9)),
               ),
+              child: Icon(item.icon, size: 19, color: const Color(0xFF334155)),
+            ),
             const SizedBox(width: 14),
 
             // Middle text message
@@ -243,10 +288,12 @@ class _NotificationsPageState extends State<NotificationsPage> with SingleTicker
     );
   }
 
+  /// What the tab shows: the bank's own rows, plus the two alerts the wallet
+  /// raises locally. Nothing is invented — if the bank has recorded no movement,
+  /// the list is empty rather than filled with samples.
   List<_NotificationItem> _buildAllItems() {
     final list = <_NotificationItem>[];
 
-    // Dynamic Loan Alert
     if (loanNotifier.value > 0) {
       final due = loanDueDateNotifier.value;
       list.add(
@@ -261,7 +308,6 @@ class _NotificationsPageState extends State<NotificationsPage> with SingleTicker
       );
     }
 
-    // Dynamic Missed Savings
     if (missedSavingsNotifier.value) {
       list.add(
         const _NotificationItem(
@@ -273,117 +319,42 @@ class _NotificationsPageState extends State<NotificationsPage> with SingleTicker
       );
     }
 
-    // Unread items (Today)
-    list.add(
-      const _NotificationItem(
-        id: 'unread_1',
-        icon: Icons.calendar_today_outlined,
-        message: 'Congratulations, Your booking for a relaxing spa session has been confirmed.',
-        section: _Section.today,
-      ),
-    );
-
-    list.add(
-      const _NotificationItem(
-        id: 'unread_2',
-        icon: Icons.schedule_outlined,
-        message: 'Your preferred stylist, Lisa, is available for appointment in 25 minutes.',
-        section: _Section.today,
-        avatarUrl: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
-      ),
-    );
-
-    // Transaction sent to Raiyan Sarker (with user photo)
-    list.add(
-      const _NotificationItem(
-        id: 'unread_3',
-        icon: Icons.account_balance_wallet_outlined,
-        message: 'Congratulations, Your payment of ৳1,500.00 has been transferred to Raiyan Sarker.',
-        section: _Section.today,
-        avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
-      ),
-    );
-
-    // Transaction received from Tahmid Adim (with user photo)
-    list.add(
-      const _NotificationItem(
-        id: 'unread_5',
-        icon: Icons.south_west_rounded,
-        message: 'Congratulations, You received ৳420.00 from Tahmid Adim successfully.',
-        section: _Section.today,
-        avatarUrl: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=150&auto=format&fit=crop&q=80',
-      ),
-    );
-
-    list.add(
-      const _NotificationItem(
-        id: 'unread_4',
-        icon: Icons.lock_outline_rounded,
-        message: 'Alerts, Your security password has been changed after 30 minutes wait.',
-        section: _Section.today,
-      ),
-    );
-
-    // Yesterday items
-    // Transaction sent to Nusrat Jahan (with user photo)
-    list.add(
-      const _NotificationItem(
-        id: 'read_1',
-        icon: Icons.account_balance_wallet_outlined,
-        message: 'Congratulations, Your payment of ৳850.00 to Nusrat Jahan has been transferred successfully.',
-        section: _Section.yesterday,
-        avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80',
-      ),
-    );
-
-    list.add(
-      const _NotificationItem(
-        id: 'read_2',
-        icon: Icons.lock_outline_rounded,
-        message: 'Alerts, Your password has been changed after 30 minutes wait.',
-        section: _Section.yesterday,
-      ),
-    );
-
-    // Earlier items
-    // Transaction received from Sadia Islam (with user photo)
-    list.add(
-      const _NotificationItem(
-        id: 'read_4',
-        icon: Icons.credit_card_outlined,
-        message: 'Congratulations, You received payment of ৳2,000.00 from Sadia Islam.',
-        section: _Section.earlier,
-        avatarUrl: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=150&auto=format&fit=crop&q=80',
-      ),
-    );
-
-    list.add(
-      const _NotificationItem(
-        id: 'read_3',
-        icon: Icons.calendar_today_outlined,
-        message: 'Your preferred stylist, Lisa, is available for appointment in 25 minutes.',
-        section: _Section.earlier,
-        avatarUrl: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
-      ),
-    );
-
-    // Dynamic session transactions
-    for (final tx in transactionsNotifier.value.take(3)) {
-      list.insert(
-        0,
+    for (final row in notificationsNotifier.value) {
+      list.add(
         _NotificationItem(
-          id: tx.id,
-          icon: tx.icon,
-          message: tx.isIncome
-              ? 'Congratulations, Received payment of ${formatMoney(tx.amount)} successfully.'
-              : 'Payment transferred, ${formatMoney(tx.amount.abs())} sent for ${tx.title}.',
-          section: _Section.today,
-          avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
+          id: row.id,
+          icon: _iconFor(row.title),
+          message: row.message.isEmpty ? row.title : row.message,
+          section: _sectionFor(row.createdAt),
         ),
       );
     }
 
     return list;
+  }
+
+  /// A push says "Payment received" or "Payment sent"; the row draws the arrow
+  /// that matches, so a credit and a debit are told apart before reading.
+  static IconData _iconFor(String title) {
+    final text = title.toLowerCase();
+    if (text.contains('received') || text.contains('credit')) {
+      return Icons.south_west_rounded;
+    }
+    if (text.contains('sent') || text.contains('debit')) {
+      return Icons.north_east_rounded;
+    }
+    return Icons.notifications_none_rounded;
+  }
+
+  static _Section _sectionFor(DateTime? at) {
+    if (at == null) return _Section.earlier;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(at.year, at.month, at.day);
+    if (day == today) return _Section.today;
+    final yesterday = today.subtract(const Duration(days: 1));
+    if (day == yesterday) return _Section.yesterday;
+    return _Section.earlier;
   }
 }
 
@@ -474,13 +445,11 @@ class _NotificationItem {
   final IconData icon;
   final String message;
   final _Section section;
-  final String? avatarUrl;
 
   const _NotificationItem({
     required this.id,
     required this.icon,
     required this.message,
     required this.section,
-    this.avatarUrl,
   });
 }

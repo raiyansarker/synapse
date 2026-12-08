@@ -21,10 +21,16 @@ dependencies:
   url_launcher: ^6.2.6
   path_provider: ^2.1.6
   crop_your_image: ^2.0.1
+  firebase_core: ^5.2.0
+  firebase_messaging: ^17.1.0
+  flutter_local_notifications: ^19.4.0
 
 dependency_overrides:
   barcode: ^2.2.0
   qr: ^3.0.1
+  # pdf caps archive below 4.1, and image 4.11 calls ZLibDecoder.decodeLazy which
+  # only exists above that: pin image to one that works with the archive in play.
+  image: 4.5.4
 
 dev_dependencies:
   flutter_test:
