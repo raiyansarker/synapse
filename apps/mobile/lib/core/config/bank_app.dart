@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../constants/app_brand_theme.dart';
+
 // =============================================================================
 // BANK APP CONFIG
 // =============================================================================
@@ -17,14 +19,18 @@ class BankApp {
   /// Root URL of this bank's API. Auth and the wallet read from it.
   final String apiBaseUrl;
 
-  /// The app's brand colour.
+  /// The app's brand colour: the hero gradient and chrome are built from it.
   final Color primaryColor;
+
+  /// The palette that colour belongs to, so the two cannot drift apart.
+  final AppBrandVariant brandVariant;
 
   const BankApp({
     required this.name,
     required this.handle,
     required this.apiBaseUrl,
     required this.primaryColor,
+    required this.brandVariant,
   });
 }
 
@@ -33,13 +39,15 @@ const BankApp kBracBank = BankApp(
   handle: 'brac',
   apiBaseUrl: 'https://brac.synapse.raiyansarker.com/',
   primaryColor: Color(0xFFEAEAE8),
+  brandVariant: AppBrandVariant.warmGrey,
 );
 
 const BankApp kCityBank = BankApp(
   name: 'City Bank',
   handle: 'city',
   apiBaseUrl: 'https://city.synapse.raiyansarker.com/',
-  primaryColor: Color(0xFFEAEAE8),
+  primaryColor: Color(0xFFD36540),
+  brandVariant: AppBrandVariant.coral,
 );
 
 /// Every configured app, for pickers and build tooling.
