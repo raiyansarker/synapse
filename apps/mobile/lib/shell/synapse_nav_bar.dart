@@ -7,8 +7,8 @@ import '../../features/qr/qr_scanner_page.dart';
 import '../../features/send/send_page.dart';
 import '../../core/utils/virtual_address.dart';
 import '../../features/send/send_recipients.dart';
-import '../../core/utils/avatar_image.dart';
 import '../../models/user_state.dart';
+import '../core/widgets/user_avatar.dart';
 
 class SynapseNavBar extends StatefulWidget {
   final int index;
@@ -229,10 +229,10 @@ class _ProfileAvatar extends StatelessWidget {
             shape: BoxShape.circle,
             border: Border.all(color: active ? kBlack : Colors.transparent, width: 1.5),
           ),
-          child: CircleAvatar(
+          child: UserAvatar(
             key: ValueKey(user.avatarPath),
+            path: user.avatarPath,
             radius: 11,
-            backgroundImage: userAvatarProvider(user.avatarPath),
           ),
         );
       },

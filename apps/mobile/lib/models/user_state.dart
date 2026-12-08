@@ -5,7 +5,6 @@ import '../core/constants/app_colors.dart';
 // =============================================================================
 class UserState {
   final String name;
-  final String email;
   final String phone;
   /// Payment handle in the form `username@bank` (e.g. `raiyan@ucb`).
   final String virtualAddress;
@@ -13,7 +12,6 @@ class UserState {
 
   const UserState({
     required this.name,
-    required this.email,
     this.phone = '',
     this.virtualAddress = kDefaultVirtualAddress,
     this.avatarPath,
@@ -21,14 +19,12 @@ class UserState {
 
   UserState copyWith({
     String? name,
-    String? email,
     String? phone,
     String? virtualAddress,
     Object? avatarPath = _sentinel,
   }) =>
       UserState(
         name: name ?? this.name,
-        email: email ?? this.email,
         phone: phone ?? this.phone,
         virtualAddress: virtualAddress ?? this.virtualAddress,
         avatarPath: avatarPath == _sentinel ? this.avatarPath : avatarPath as String?,

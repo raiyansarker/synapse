@@ -1,10 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/utils/avatar_image.dart';
+import '../../core/network/api_client.dart';
+import '../../core/user/profile_service.dart';
 import '../../core/state/app_state.dart';
 import '../../models/user_state.dart';
 import 'edit_profile_page.dart';
 import 'profile_avatar_picker.dart';
+import '../../core/widgets/user_avatar.dart';
 
 // =============================================================================
 // SETTINGS PAGE (Minimalist & Compact)
@@ -20,6 +24,62 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   static const double _hPad = 20;
 
+  @override
+  void initState() {
+    super.initState();
+    _syncAccount();
+  }
+
+  /// Pulls the account and the photo from the bank service. Offline, or with no
+  /// session, the cached values already on screen stay put.
+  Future<void> _syncAccount() async {
+    try {
+      final user = await sharedProfileService.refresh();
+      if (!mounted) return;
+      if (user != null && user.virtualAddress != null) {
+        // Only the handle comes from the API: the display name is editable on
+        // this phone. The API has no route to store a name.
+        userNotifier.value = userNotifier.value.copyWith(
+          virtualAddress: user.virtualAddress!,
+        );
+      }
+    } on ApiException {
+      // Offline or refused token: the cached account is still shown.
+    }
+
+    try {
+      final path = await sharedProfileService.downloadAvatarToDisk(
+        replacePath: userNotifier.value.avatarPath,
+      );
+      if (!mounted || path == null) return;
+      userNotifier.value = userNotifier.value.copyWith(avatarPath: path);
+    } on ApiException {
+      // No photo, no network or a refused token: keep the local one.
+    }
+  }
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Uploads the cropped photo to the account, so it follows the user to any
+  /// phone instead of living only in this app's documents directory.
+  Future<void> _uploadAvatar(String path) async {
+    try {
+      final bytes = await File(path).readAsBytes();
+      await sharedProfileService.setAvatarHidden(false);
+      await sharedProfileService.uploadAvatar(bytes);
+      _toast('Photo saved to your account');
+    } on ApiException catch (error) {
+      _toast(error.message);
+    } catch (_) {
+      _toast('Could not save your photo. Try again.');
+    }
+  }
+
   void _openEditProfile() {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const EditProfilePage()),
@@ -31,8 +91,16 @@ class _ProfilePageState extends State<ProfilePage> {
       context,
       hasCustomPhoto: user.avatarPath != null,
       currentAvatarPath: user.avatarPath,
-      onAvatarPathChanged: (path) {
+      onAvatarPathChanged: (path) async {
         userNotifier.value = userNotifier.value.copyWith(avatarPath: path);
+        if (path == null) {
+          // The service has no route to delete an avatar, so the removal is
+          // remembered on this phone: the account photo is simply not shown.
+          await sharedProfileService.setAvatarHidden(true);
+          _toast('Photo hidden on this phone');
+          return;
+        }
+        await _uploadAvatar(path);
       },
     );
   }
@@ -123,11 +191,10 @@ class _ProfilePageState extends State<ProfilePage> {
                         child: Stack(
                           clipBehavior: Clip.none,
                           children: [
-                            CircleAvatar(
+                            UserAvatar(
                               key: ValueKey(user.avatarPath),
+                              path: user.avatarPath,
                               radius: 46,
-                              backgroundColor: const Color(0xFFF1F5F9),
-                              backgroundImage: userAvatarProvider(user.avatarPath),
                             ),
                             Positioned(
                               bottom: 0,
@@ -165,13 +232,6 @@ class _ProfilePageState extends State<ProfilePage> {
                           color: Color(0xFF64748B),
                         ),
                       ),
-                      if (user.email.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          user.email,
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-                        ),
-                      ],
                     ],
                   ),
                 ),
@@ -187,34 +247,14 @@ class _ProfilePageState extends State<ProfilePage> {
               _buildRow(
                 icon: Icons.person_outline_rounded,
                 title: 'Edit Profile',
-                subtitle: 'Name, email, phone',
+                subtitle: 'Name and mobile',
                 onTap: _openEditProfile,
-              ),
-              const _MinimalDivider(),
-              _buildRow(
-                icon: Icons.shield_outlined,
-                title: 'Privacy Policy',
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Synapse Privacy Policy: Data is securely encrypted on-device.')),
-                  );
-                },
               ),
               const _SectionHeader('Preferences'),
               _buildRow(
                 icon: Icons.notifications_none_rounded,
                 title: 'Notifications',
                 onTap: () => shellTabIndex.value = 3,
-              ),
-              const _SectionHeader('Support'),
-              _buildRow(
-                icon: Icons.help_outline_rounded,
-                title: 'Contact Support',
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Contact support at support@synapse.app')),
-                  );
-                },
               ),
               const _MinimalDivider(),
               _buildRow(

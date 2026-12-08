@@ -8,8 +8,8 @@ import '../../features/qr/qr_scanner_page.dart';
 import '../../features/send/send_page.dart';
 import '../../core/utils/virtual_address.dart';
 import '../../features/send/send_recipients.dart';
-import '../../core/utils/avatar_image.dart';
 import '../../models/user_state.dart';
+import '../core/widgets/user_avatar.dart';
 
 /// Style theme for the floating bottom navigation bar.
 enum NavBarTheme {
@@ -289,10 +289,10 @@ class _ProfileAvatar extends StatelessWidget {
               width: 1.2,
             ),
           ),
-          child: CircleAvatar(
+          child: UserAvatar(
             key: ValueKey(user.avatarPath),
+            path: user.avatarPath,
             radius: 9.5,
-            backgroundImage: userAvatarProvider(user.avatarPath),
           ),
         );
       },
