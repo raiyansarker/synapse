@@ -4,12 +4,12 @@ import '../../core/constants/app_brand_theme.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/state/app_state.dart';
 import '../../models/user_state.dart';
-import '../../core/utils/avatar_image.dart';
 import '../../core/utils/formatters.dart';
 import '../../features/send/send_recipient_picker_page.dart';
 import '../../features/receive/receive_page.dart';
 import 'widgets/action_button.dart';
 import 'widgets/home_activity_panel.dart';
+import '../../core/widgets/user_avatar.dart';
 
 // =============================================================================
 // HOME PAGE
@@ -93,10 +93,10 @@ class _HomePageState extends State<HomePage> with SingleTickerProviderStateMixin
                                     width: 2,
                                   ),
                                 ),
-                                child: CircleAvatar(
+                                child: UserAvatar(
                                   key: ValueKey(user.avatarPath),
+                                  path: user.avatarPath,
                                   radius: 18,
-                                  backgroundImage: userAvatarProvider(user.avatarPath),
                                 ),
                               ),
                             ),

@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../core/user/profile_service.dart';
-import '../../core/utils/avatar_image.dart';
 import 'profile_avatar_picker.dart';
 import '../../core/state/app_state.dart';
 import '../../models/user_state.dart';
+import '../../core/widgets/user_avatar.dart';
 
 class EditProfilePage extends StatefulWidget {
   const EditProfilePage({super.key});
@@ -182,11 +182,11 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        CircleAvatar(
+                        UserAvatar(
                           key: ValueKey(_avatarPath),
+                          path: _avatarPath,
                           radius: 46,
-                          backgroundColor: _avatarBg,
-                          backgroundImage: userAvatarProvider(_avatarPath),
+                          background: _avatarBg,
                         ),
                         Positioned(
                           bottom: 0,

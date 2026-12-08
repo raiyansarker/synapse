@@ -4,15 +4,6 @@ import 'dart:typed_data';
 import 'package:flutter/painting.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../constants/app_colors.dart';
-
-ImageProvider userAvatarProvider(String? path) {
-  if (path != null && File(path).existsSync()) {
-    return FileImage(File(path));
-  }
-  return const NetworkImage(kDefaultAvatar) as ImageProvider;
-}
-
 Future<void> deleteAvatarFile(String? path) async {
   if (path == null) return;
   final file = File(path);

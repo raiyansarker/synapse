@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../core/user/profile_service.dart';
-import '../../core/utils/avatar_image.dart';
 import '../../core/state/app_state.dart';
 import '../../models/user_state.dart';
 import 'edit_profile_page.dart';
 import 'profile_avatar_picker.dart';
+import '../../core/widgets/user_avatar.dart';
 
 // =============================================================================
 // SETTINGS PAGE (Minimalist & Compact)
@@ -191,11 +191,10 @@ class _ProfilePageState extends State<ProfilePage> {
                         child: Stack(
                           clipBehavior: Clip.none,
                           children: [
-                            CircleAvatar(
+                            UserAvatar(
                               key: ValueKey(user.avatarPath),
+                              path: user.avatarPath,
                               radius: 46,
-                              backgroundColor: const Color(0xFFF1F5F9),
-                              backgroundImage: userAvatarProvider(user.avatarPath),
                             ),
                             Positioned(
                               bottom: 0,
