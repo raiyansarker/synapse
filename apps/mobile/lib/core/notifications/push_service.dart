@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../auth/session_store.dart';
 import '../network/api_client.dart';
@@ -23,6 +24,11 @@ import '../network/api_client.dart';
 // These values are the public client half of the project, the same ones that
 // would sit in google-services.json. The private service account key stays in
 // the banks, never here.
+//
+// Cloud Messaging only draws a notification by itself while the app is closed.
+// With the app open the message arrives on `onMessage` and nothing appears, so
+// the same title and body are posted to the phone's own notification list here:
+// the payment always shows up at the top of the screen, open app or not.
 const FirebaseOptions _options = FirebaseOptions(
   apiKey: 'AIzaSyCnxKEqfGz7BdalQ0vhAgWNYnS5hDvmp8U',
   appId: '1:937471540266:android:60f2c4c2b9003346ffd753',
@@ -41,6 +47,24 @@ class PushService {
 
   static bool _started = false;
   static bool _ready = false;
+
+  /// The channel a payment lands on: high importance, so Android shows it as a
+  /// heads-up banner at the top rather than silently in the shade.
+  static const AndroidNotificationChannel channel = AndroidNotificationChannel(
+    'synapse_payments',
+    'Payments',
+    description: 'Money received and money sent from this account.',
+    importance: Importance.high,
+    playSound: true,
+    enableVibration: true,
+  );
+
+  static final FlutterLocalNotificationsPlugin _local =
+      FlutterLocalNotificationsPlugin();
+
+  /// Ids are handed out one per posted notification so a new payment replaces
+  /// nothing and two payments in a row are two rows.
+  static int _nextId = 1;
   static StreamSubscription<RemoteMessage>? _foregroundSub;
   static StreamSubscription<RemoteMessage>? _openSub;
   static StreamSubscription<String>? _registrationSub;
@@ -69,6 +93,7 @@ class PushService {
       return;
     }
 
+    await _startLocalNotifications();
     await FirebaseMessaging.instance.requestPermission();
     await FirebaseMessaging.instance
         .setForegroundNotificationPresentationOptions(
@@ -77,9 +102,7 @@ class PushService {
           sound: true,
         );
 
-    _foregroundSub ??= FirebaseMessaging.onMessage.listen(
-      (message) => foregroundMessage.value = message,
-    );
+    _foregroundSub ??= FirebaseMessaging.onMessage.listen(_onForeground);
     _openSub ??= FirebaseMessaging.onMessageOpenedApp.listen(
       (_) => openRequests.value++,
     );
@@ -94,6 +117,56 @@ class PushService {
     if (initial != null) openRequests.value++;
 
     await PushService().registerForCurrentUser();
+  }
+
+  /// Sets up the local notification side: the channel a payment is posted on and
+  /// what a tap on one does.
+  static Future<void> _startLocalNotifications() async {
+    try {
+      await _local.initialize(
+        const InitializationSettings(
+          android: AndroidInitializationSettings('@mipmap/launcher_icon'),
+        ),
+        onDidReceiveNotificationResponse: (_) => openRequests.value++,
+      );
+      await _local
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >()
+          ?.createNotificationChannel(channel);
+    } catch (error) {
+      debugPrint('Local notifications unavailable ($error)');
+    }
+  }
+
+  /// A payment while the app is open: post it as a real notification, at the top
+  /// of the screen, exactly as it would look if the app were closed.
+  static Future<void> _onForeground(RemoteMessage message) async {
+    foregroundMessage.value = message;
+    final notification = message.notification;
+    final title = notification?.title ?? message.data['title'] ?? 'Synapse';
+    final body = notification?.body ?? message.data['body'] ?? '';
+    if (body.isEmpty) return;
+    try {
+      await _local.show(
+        _nextId++,
+        title,
+        body,
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            channel.id,
+            channel.name,
+            channelDescription: channel.description,
+            importance: Importance.high,
+            priority: Priority.high,
+            icon: '@mipmap/launcher_icon',
+            styleInformation: BigTextStyleInformation(body),
+          ),
+        ),
+      );
+    } catch (error) {
+      debugPrint('Could not post the payment notification ($error)');
+    }
   }
 
   /// Tells the bank this phone is a destination for the signed in account.
