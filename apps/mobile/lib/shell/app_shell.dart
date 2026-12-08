@@ -78,22 +78,12 @@ class _AppShellState extends State<AppShell> with SingleTickerProviderStateMixin
 
   void _onChromeChanged() => setState(() {});
 
-  /// A payment that lands while the app is open has no system notification to
-  /// draw: say it here, and re-read so the balance is already right behind it.
+  /// A payment that lands while the app is open is posted as a real notification
+  /// by [PushService]; all the shell has to do is re-read, so the balance and the
+  /// list are already right when the reader looks back at the app.
   void _onPushWhileOpen() {
-    final message = PushService.foregroundMessage.value;
-    if (message == null || !mounted) return;
+    if (PushService.foregroundMessage.value == null) return;
     PushService.foregroundMessage.value = null;
-    final notification = message.notification;
-    final title = notification?.title ?? 'Synapse';
-    final body = notification?.body ?? '';
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(body.isEmpty ? title : '$title\n$body'),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 5),
-      ),
-    );
     unawaited(refreshWallet());
   }
 

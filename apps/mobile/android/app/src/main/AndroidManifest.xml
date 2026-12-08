@@ -39,6 +39,12 @@
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@mipmap/launcher_icon" />
 
+        <!-- Closed app: Cloud Messaging draws the push itself, on the same
+             channel the open app posts to, so both look the same. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="synapse_payments" />
+
     </application>
     
     <queries>
