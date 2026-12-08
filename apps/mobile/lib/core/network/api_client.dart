@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import '../config/bank_app.dart';
 
@@ -164,6 +165,124 @@ class ApiClient {
         }
       }
 
+      final failed =
+          response.statusCode >= 400 ||
+          (decoded is Map && decoded['success'] == false);
+      if (failed) {
+        throw ApiException.fromEnvelope(response.statusCode, decoded);
+      }
+      if (decoded is Map && decoded.containsKey('data')) return decoded['data'];
+      return decoded;
+    } on ApiException {
+      rethrow;
+    } on HandshakeException {
+      throw ApiException.network(
+        'The secure connection to ${uri.host} was rejected. Check the server certificate.',
+      );
+    } on TimeoutException {
+      throw ApiException.network('${uri.host} took too long to answer.');
+    } on SocketException {
+      throw ApiException.network('Could not reach ${uri.host}.');
+    } on HttpException catch (e) {
+      throw ApiException.network(e.message);
+    }
+  }
+
+  /// Downloads a binary route, e.g. an avatar. `null` when the server says the
+  /// resource does not exist yet (404 is an expected answer there, not a bug).
+  Future<Uint8List?> getBytes(String path, {String? authorization}) async {
+    final uri = Uri.parse(baseUrl).resolve(path);
+    try {
+      final request = await _client.openUrl('GET', uri).timeout(timeout);
+      request.headers.set(HttpHeaders.acceptHeader, '*/*');
+      if (authorization != null && authorization.isNotEmpty) {
+        request.headers.set(HttpHeaders.authorizationHeader, authorization);
+      }
+      final response = await request.close().timeout(timeout);
+      if (response.statusCode == HttpStatus.notFound) {
+        await response.drain<void>();
+        return null;
+      }
+      final bytes = await response
+          .fold<BytesBuilder>(BytesBuilder(copy: false), (b, chunk) {
+            b.add(chunk);
+            return b;
+          })
+          .timeout(timeout);
+      if (response.statusCode >= 400) {
+        throw ApiException(
+          statusCode: response.statusCode,
+          title: 'Download failed',
+          detail: 'The server answered ${response.statusCode}.',
+        );
+      }
+      return bytes.takeBytes();
+    } on ApiException {
+      rethrow;
+    } on HandshakeException {
+      throw ApiException.network(
+        'The secure connection to ${uri.host} was rejected. Check the server certificate.',
+      );
+    } on TimeoutException {
+      throw ApiException.network('${uri.host} took too long to answer.');
+    } on SocketException {
+      throw ApiException.network('Could not reach ${uri.host}.');
+    } on HttpException catch (e) {
+      throw ApiException.network(e.message);
+    }
+  }
+
+  /// Uploads one file as `multipart/form-data`, the shape the avatar route takes
+  /// (a JSON body with a binary field is rejected upstream).
+  Future<Object?> sendMultipart(
+    String method,
+    String path, {
+    required String field,
+    required Uint8List bytes,
+    required String filename,
+    String contentType = 'application/octet-stream',
+    String? authorization,
+  }) async {
+    final uri = Uri.parse(baseUrl).resolve(path);
+    final boundary =
+        '----synapse${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}';
+    final header = utf8.encode(
+      '--$boundary\r\n'
+      'Content-Disposition: form-data; name="$field"; filename="$filename"\r\n'
+      'Content-Type: $contentType\r\n\r\n',
+    );
+    final footer = utf8.encode('\r\n--$boundary--\r\n');
+    final body = BytesBuilder(copy: false)
+      ..add(header)
+      ..add(bytes)
+      ..add(footer);
+
+    try {
+      final request = await _client.openUrl(method, uri).timeout(timeout);
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      if (authorization != null && authorization.isNotEmpty) {
+        request.headers.set(HttpHeaders.authorizationHeader, authorization);
+      }
+      request.headers.set(
+        HttpHeaders.contentTypeHeader,
+        'multipart/form-data; boundary=$boundary',
+      );
+      request.contentLength = body.length;
+      request.add(body.takeBytes());
+
+      final response = await request.close().timeout(timeout);
+      final text = await response
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .join()
+          .timeout(timeout);
+      Object? decoded;
+      if (text.isNotEmpty) {
+        try {
+          decoded = jsonDecode(text);
+        } on FormatException {
+          decoded = null;
+        }
+      }
       final failed =
           response.statusCode >= 400 ||
           (decoded is Map && decoded['success'] == false);
