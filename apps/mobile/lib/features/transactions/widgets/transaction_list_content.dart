@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../models/transaction.dart';
 import '../transaction_visual.dart';
-import 'transaction_details_modal.dart';
+import '../bank_transaction_sheet.dart';
 
 /// Grouped transaction list used on the Transactions tab.
 class TransactionListContent extends StatelessWidget {
@@ -93,7 +93,7 @@ class TransactionListTile extends StatelessWidget {
     final (bgColor, iconColor) = transactionIconColors(tx);
 
     return InkWell(
-      onTap: () => showTransactionDetailsModal(context, tx),
+      onTap: () => showTransactionFor(context, id: tx.id, demo: tx),
       splashColor: const Color(0xFFF1F5F9),
       highlightColor: Colors.transparent,
       child: Padding(
