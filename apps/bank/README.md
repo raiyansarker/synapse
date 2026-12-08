@@ -81,17 +81,16 @@ Registration and sign-in live under `/api/auth`. Both answer with an access toke
 
 ## Sending money
 
-`POST /api/transactions` moves money out of the signed-in customer's account. Send an `Idempotency-Key` header and a body of `{ "to": "name@bank", "amount": 250.00 }`.
+`POST /api/transactions` moves money out of the signed-in customer's account. The only body it takes is `{ "to": "name@bank", "amount": 250.00, "pin": "12345" }` — the pin authorizes this one payment.
 
 ```bash
 curl -i -X POST localhost:9090/api/transactions \
   -H "Authorization: Bearer $TOKEN" \
-  -H "Idempotency-Key: 7f5c1b8e-..." \
   -H 'Content-Type: application/json' \
-  -d '{"to":"raiyan@ucb","amount":250.00}'
+  -d '{"to":"raiyan@ucb","amount":250.00,"pin":"12345"}'
 ```
 
-The answer is `202` with `{ idempotencyKey, outgoing: { sva, rva, amount, status, ... } }`; the payment is recorded `PENDING` and published to the switch, which debits this account, credits the payee and acknowledges asynchronously. Poll `GET /api/transactions/{idempotencyKey}` until the status settles:
+The answer is `202` with `{ transactionId, outgoing: { sva, rva, amount, status, ... } }`. The bank records the payment `PENDING`, hands it to the switch, and stores the reference the switch mints for it. The switch debits this account, credits the payee and acknowledges asynchronously. Poll `GET /api/transactions/{transactionId}` — the bank's own id, never the switch's reference — until the status settles:
 
 | Status | Meaning |
 | --- | --- |
@@ -101,7 +100,7 @@ The answer is `202` with `{ idempotencyKey, outgoing: { sva, rva, amount, status
 | `SETTLED` | The switch acknowledged; the payment is complete. |
 | `REVERSED` | The payee's credit failed and the debit was returned. |
 
-Repeating the same `Idempotency-Key` with the same body answers `200` with the current state instead of paying twice; reusing it for a different payee or amount answers `409`. A switch that cannot be reached answers `503`, and retrying with the same key republishes.
+A wrong pin answers `401` and no payment is recorded. A switch that cannot be reached answers `503`; the payment stays `PENDING`, so read it back by `transactionId` before sending again — a fresh `POST` is a fresh payment.
 
 Requests without a usable token answer `401` with `WWW-Authenticate: Bearer`; a request by a signed-in customer for another customer's profile answers `403`. `/api/users/me` and `/api/users/me/avatar` are the only self-service profile routes. `/api/upi/**` stays open, for the switch.
 

@@ -1,8 +1,8 @@
 package synapse.bank.payment;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import synapse.common.exception.ServiceUnavailableException;
@@ -31,11 +32,10 @@ class SwitchClientTest {
   }
 
   @Test
-  void publishesThePaymentUnderItsKey() {
+  void publishesThePaymentAndReturnsTheReferenceTheSwitchMinted() {
     this.server
         .expect(requestTo(SWITCH + "/api/pay"))
         .andExpect(method(HttpMethod.POST))
-        .andExpect(header("Idempotency-Key", "key-1"))
         .andExpect(
             content()
                 .json(
@@ -43,10 +43,16 @@ class SwitchClientTest {
                     {"sva":"raiyan@city","amount":250.00,"rva":"bristy@ucb"}
                     """,
                     true))
-        .andRespond(withSuccess());
+        .andRespond(
+            withSuccess(
+                """
+                {"success":true,"data":{"idempotencyKey":"minted-by-the-switch"}}
+                """,
+                MediaType.APPLICATION_JSON));
 
-    this.client.publish("key-1", "raiyan@city", "bristy@ucb", new BigDecimal("250.00"));
+    String reference = this.client.publish("raiyan@city", "bristy@ucb", new BigDecimal("250.00"));
 
+    assertEquals("minted-by-the-switch", reference);
     this.server.verify();
   }
 
@@ -56,6 +62,22 @@ class SwitchClientTest {
 
     assertThrows(
         ServiceUnavailableException.class,
-        () -> this.client.publish("key-2", "raiyan@city", "bristy@ucb", new BigDecimal("1.00")));
+        () -> this.client.publish("raiyan@city", "bristy@ucb", new BigDecimal("1.00")));
+  }
+
+  @Test
+  void answers503WhenTheSwitchMintsNothing() {
+    this.server
+        .expect(requestTo(SWITCH + "/api/pay"))
+        .andRespond(
+            withSuccess(
+                """
+                {"success":false,"data":null}
+                """,
+                MediaType.APPLICATION_JSON));
+
+    assertThrows(
+        ServiceUnavailableException.class,
+        () -> this.client.publish("raiyan@city", "bristy@ucb", new BigDecimal("1.00")));
   }
 }

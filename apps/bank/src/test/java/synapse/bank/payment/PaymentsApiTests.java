@@ -1,10 +1,12 @@
 package synapse.bank.payment;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -17,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,8 +28,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import synapse.bank.account.AccountRepository;
-import synapse.bank.transaction.TransactionDirection;
+import synapse.bank.transaction.Transaction;
 import synapse.bank.transaction.TransactionRepository;
 import synapse.bank.user.UserRepository;
 import synapse.common.exception.ServiceUnavailableException;
@@ -49,77 +53,109 @@ class PaymentsApiTests {
   @MockitoBean SwitchClient switchClient;
 
   private final List<String> usernames = new ArrayList<>();
-  private final List<String> keys = new ArrayList<>();
+  private final List<String> transactionIds = new ArrayList<>();
+
+  /** The reference the switch mints for this test's payment. */
+  private String reference;
+
+  @BeforeEach
+  void mintAReference() {
+    this.reference = UUID.randomUUID().toString();
+    when(this.switchClient.publish(any(), any(), any())).thenReturn(this.reference);
+  }
 
   @AfterEach
   void removeCreatedRows() {
-    for (String key : this.keys) {
-      this.transactions
-          .findByIdempotencyKeyAndDirection(key, TransactionDirection.OUTGOING)
-          .ifPresent(this.transactions::delete);
+    for (String id : this.transactionIds) {
+      this.transactions.findById(id).ifPresent(this.transactions::delete);
     }
+    this.transactions.findAll().stream()
+        .filter(
+            transaction ->
+                this.usernames.stream()
+                    .anyMatch(
+                        username ->
+                            transaction.getSva().equals(username + "@city")
+                                || transaction.getRva().equals(username + "@city")))
+        .forEach(this.transactions::delete);
     for (String username : this.usernames) {
       this.users.findByUsername(username).ifPresent(this.users::delete);
       this.accounts.findByVirtualAddress(username).ifPresent(this.accounts::delete);
     }
-    this.keys.clear();
+    this.transactionIds.clear();
     this.usernames.clear();
   }
 
   @Test
-  void sendAnswers202WithAPendingPayment() throws Exception {
+  void sendAnswers202WithAPendingPaymentUnderTheBanksOwnId() throws Exception {
     String payer = username();
     String token = register(payer);
-    String key = key();
 
-    this.mvc
-        .perform(send(token, key, PAYEE, "250.00"))
-        .andExpect(status().isAccepted())
-        .andExpect(jsonPath("$.data.idempotencyKey").value(key))
-        .andExpect(jsonPath("$.data.outgoing.sva").value(payer + "@city"))
-        .andExpect(jsonPath("$.data.outgoing.rva").value(PAYEE))
-        .andExpect(jsonPath("$.data.outgoing.amount").value(250.00))
-        .andExpect(jsonPath("$.data.outgoing.status").value("PENDING"))
-        .andExpect(jsonPath("$.data.incoming").doesNotExist());
+    MvcResult result =
+        this.mvc
+            .perform(send(token, PAYEE, "250.00"))
+            .andExpect(status().isAccepted())
+            .andExpect(jsonPath("$.data.transactionId").isNotEmpty())
+            .andExpect(jsonPath("$.data.outgoing.sva").value(payer + "@city"))
+            .andExpect(jsonPath("$.data.outgoing.rva").value(PAYEE))
+            .andExpect(jsonPath("$.data.outgoing.amount").value(250.00))
+            .andExpect(jsonPath("$.data.outgoing.status").value("PENDING"))
+            .andExpect(jsonPath("$.data.incoming").doesNotExist())
+            .andReturn();
+    this.transactionIds.add(idOf(result));
 
     verify(this.switchClient)
-        .publish(eq(key), eq(payer + "@city"), eq(PAYEE), eq(new BigDecimal("250.00")));
+        .publish(eq(payer + "@city"), eq(PAYEE), eq(new BigDecimal("250.00")));
   }
 
   @Test
-  void theSameKeyASecondTimeAnswers200WithoutANewPayment() throws Exception {
-    String payer = username();
-    String token = register(payer);
-    String key = key();
+  void theReferenceMintedByTheSwitchIsStoredOnThePayment() throws Exception {
+    String token = register(username());
 
-    this.mvc.perform(send(token, key, PAYEE, "250.00")).andExpect(status().isAccepted());
-    this.mvc
-        .perform(send(token, key, PAYEE, "250.00"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.outgoing.status").value("PENDING"));
+    MvcResult result =
+        this.mvc
+            .perform(send(token, PAYEE, "250.00"))
+            .andExpect(status().isAccepted())
+            .andReturn();
+    String id = idOf(result);
+    this.transactionIds.add(id);
 
-    verify(this.switchClient, times(2)).publish(any(), any(), any(), any());
+    Transaction stored = this.transactions.findById(id).orElseThrow();
+    assertEquals(this.reference, stored.getIdempotencyKey());
+    assertEquals("PENDING", stored.getStatus().name());
+  }
+
+  @Test
+  void theStatusIsReadableByTransactionId() throws Exception {
+    String token = register(username());
+    MvcResult result =
+        this.mvc
+            .perform(send(token, PAYEE, "250.00"))
+            .andExpect(status().isAccepted())
+            .andReturn();
+    String id = idOf(result);
+    this.transactionIds.add(id);
+
     this.mvc
-        .perform(get("/api/transactions/" + key).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+        .perform(get("/api/transactions/" + id).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
         .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.transactionId").value(id))
         .andExpect(jsonPath("$.data.outgoing.amount").value(250.00));
   }
 
   @Test
-  void theSameKeyForAnotherAmountIsAConflict() throws Exception {
+  void aWrongPinSendsNothing() throws Exception {
     String payer = username();
     String token = register(payer);
-    String key = key();
 
-    this.mvc.perform(send(token, key, PAYEE, "250.00")).andExpect(status().isAccepted());
     this.mvc
-        .perform(send(token, key, PAYEE, "999.00"))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.error.title").value("Idempotency key reused"));
+        .perform(send(token, PAYEE, "250.00", "99999"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.error.detail").value("The pin is incorrect."));
   }
 
   @Test
-  void sendNeedsAnIdempotencyKey() throws Exception {
+  void sendNeedsAPin() throws Exception {
     String token = register(username());
 
     this.mvc
@@ -127,9 +163,9 @@ class PaymentsApiTests {
             post("/api/transactions")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .contentType(APPLICATION_JSON)
-                .content(body(PAYEE, "10.00")))
+                .content("{\"to\":\"" + PAYEE + "\",\"amount\":10.00}"))
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.error.title").value("Missing Idempotency-Key"));
+        .andExpect(jsonPath("$.error.reasons[0].field").value("pin"));
   }
 
   @Test
@@ -138,7 +174,7 @@ class PaymentsApiTests {
     String token = register(payer);
 
     this.mvc
-        .perform(send(token, key(), payer + "@city", "10.00"))
+        .perform(send(token, payer + "@city", "10.00"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.error.detail").value("You cannot pay your own address."));
   }
@@ -148,7 +184,7 @@ class PaymentsApiTests {
     String token = register(username());
 
     this.mvc
-        .perform(send(token, key(), "not-an-address", "10.00"))
+        .perform(send(token, "not-an-address", "10.00"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.error.reasons[0].field").value("to"));
   }
@@ -157,40 +193,44 @@ class PaymentsApiTests {
   void sendAnswers503WhenTheSwitchIsDownAndKeepsThePayment() throws Exception {
     String payer = username();
     String token = register(payer);
-    String key = key();
     doThrow(new ServiceUnavailableException("Switch unavailable", "Switch is down."))
         .when(this.switchClient)
-        .publish(any(), any(), any(), any());
+        .publish(any(), any(), any());
 
     this.mvc
-        .perform(send(token, key, PAYEE, "250.00"))
+        .perform(send(token, PAYEE, "250.00"))
         .andExpect(status().isServiceUnavailable())
         .andExpect(jsonPath("$.error.title").value("Switch unavailable"));
 
-    this.mvc
-        .perform(get("/api/transactions/" + key).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.outgoing.status").value("PENDING"));
+    Transaction stored =
+        this.transactions.findAll().stream()
+            .filter(transaction -> transaction.getSva().equals(payer + "@city"))
+            .findFirst()
+            .orElseThrow();
+    this.transactionIds.add(stored.getId());
+    assertEquals("PENDING", stored.getStatus().name());
+    assertNull(stored.getIdempotencyKey());
   }
 
   @Test
   void aBouncedDebitShowsUpAsDeclined() throws Exception {
-    String payer = username();
-    String token = register(payer);
-    String key = key();
-    this.mvc.perform(send(token, key, PAYEE, "250.00")).andExpect(status().isAccepted());
+    String token = register(username());
+    MvcResult result =
+        this.mvc.perform(send(token, PAYEE, "250.00")).andExpect(status().isAccepted()).andReturn();
+    String id = idOf(result);
+    this.transactionIds.add(id);
 
     this.mvc
         .perform(
             post("/api/upi/debit")
-                .header("Idempotency-Key", key)
-                .header("X-Request-Id", "debit-" + key))
+                .header("Idempotency-Key", this.reference)
+                .header("X-Request-Id", "debit-" + id))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.status").value("DECLINED"))
         .andExpect(jsonPath("$.data.reasonCode").value("INSUFFICIENT_FUNDS"));
 
     this.mvc
-        .perform(get("/api/transactions/" + key).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+        .perform(get("/api/transactions/" + id).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.outgoing.status").value("DECLINED"));
   }
@@ -198,27 +238,33 @@ class PaymentsApiTests {
   @Test
   void anotherCustomerCannotReadThePayment() throws Exception {
     String token = register(username());
-    String key = key();
-    this.mvc.perform(send(token, key, PAYEE, "250.00")).andExpect(status().isAccepted());
+    MvcResult result =
+        this.mvc.perform(send(token, PAYEE, "250.00")).andExpect(status().isAccepted()).andReturn();
+    String id = idOf(result);
+    this.transactionIds.add(id);
     String strangerToken = register(username());
 
     this.mvc
         .perform(
-            get("/api/transactions/" + key)
+            get("/api/transactions/" + id)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + strangerToken))
         .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void sendNeedsAToken() throws Exception {
+    this.mvc
+        .perform(
+            post("/api/transactions")
+                .contentType(APPLICATION_JSON)
+                .content(body(PAYEE, "10.00", PIN)))
+        .andExpect(status().isUnauthorized());
   }
 
   private String username() {
     String username = "t" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     this.usernames.add(username);
     return username;
-  }
-
-  private String key() {
-    String key = UUID.randomUUID().toString();
-    this.keys.add(key);
-    return key;
   }
 
   private String register(String username) throws Exception {
@@ -235,18 +281,24 @@ class PaymentsApiTests {
     return body(result).get("data").get("accessToken").asString();
   }
 
-  private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder send(
-      String token, String key, String to, String amount
-  ) {
-    return post("/api/transactions")
-        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-        .header("Idempotency-Key", key)
-        .contentType(APPLICATION_JSON)
-        .content(body(to, amount));
+  private MockHttpServletRequestBuilder send(String token, String to, String amount) {
+    return send(token, to, amount, PIN);
   }
 
-  private String body(String to, String amount) {
-    return "{\"to\":\"" + to + "\",\"amount\":" + amount + "}";
+  private MockHttpServletRequestBuilder send(
+      String token, String to, String amount, String pin) {
+    return post("/api/transactions")
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+        .contentType(APPLICATION_JSON)
+        .content(body(to, amount, pin));
+  }
+
+  private String body(String to, String amount, String pin) {
+    return "{\"to\":\"" + to + "\",\"amount\":" + amount + ",\"pin\":\"" + pin + "\"}";
+  }
+
+  private String idOf(MvcResult result) throws Exception {
+    return body(result).get("data").get("transactionId").asString();
   }
 
   private JsonNode body(MvcResult result) throws Exception {

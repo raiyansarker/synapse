@@ -1,14 +1,13 @@
 package synapse.bank.transaction;
 
+import java.math.BigDecimal;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import synapse.bank.BankIdentity;
-import synapse.bank.transaction.dto.ParticipationView;
 import synapse.bank.transaction.dto.TransactionView;
 import synapse.bank.user.Role;
 import synapse.common.exception.ForbiddenException;
@@ -23,17 +22,41 @@ public class TransactionService {
   private final TransactionRepository transactions;
   private final BankIdentity identity;
 
+  /**
+   * Writes the bank's own record of an outgoing payment and commits it before the switch is told
+   * anything, so the payment exists by the time the switch calls back about it.
+   */
+  @Transactional
+  public Transaction open(String sva, String rva, BigDecimal amount) {
+    return this.transactions.save(Transaction.outgoing(sva, rva, amount));
+  }
+
+  /** Stores the reference the switch minted for a payment that has just been published. */
+  @Transactional
+  public Transaction assignIdempotencyKey(String transactionId, String reference) {
+    Transaction transaction =
+        this.transactions
+            .findById(transactionId)
+            .orElseThrow(
+                () ->
+                    new NotFoundException(
+                        "Transaction not found",
+                        "No transaction exists with id " + transactionId));
+    transaction.assignIdempotencyKey(reference);
+    return this.transactions.save(transaction);
+  }
+
   @Transactional(readOnly = true)
-  public TransactionView view(String idempotencyKey, Authentication authentication) {
-    Optional<Transaction> outgoing =
-        this.transactions.findByIdempotencyKeyAndDirection(idempotencyKey, TransactionDirection.OUTGOING);
-    Optional<Transaction> incoming =
-        this.transactions.findByIdempotencyKeyAndDirection(idempotencyKey, TransactionDirection.INCOMING);
-    if (outgoing.isEmpty() && incoming.isEmpty()) {
-      throw new NotFoundException(
-          "Transaction not found", "No transaction exists with idempotency key " + idempotencyKey);
-    }
-    TransactionView view = TransactionView.of(idempotencyKey, outgoing, incoming);
+  public TransactionView view(String transactionId, Authentication authentication) {
+    Transaction transaction =
+        this.transactions
+            .findById(transactionId)
+            .orElseThrow(
+                () ->
+                    new NotFoundException(
+                        "Transaction not found",
+                        "No transaction exists with id " + transactionId));
+    TransactionView view = TransactionView.of(transaction);
     requireParty(authentication, view);
     return view;
   }
