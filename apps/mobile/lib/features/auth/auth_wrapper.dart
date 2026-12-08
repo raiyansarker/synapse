@@ -59,7 +59,13 @@ class _AuthWrapperState extends State<AuthWrapper> {
     }
     if (_dropping) return;
     _dropping = true;
-    _auth.signOut().whenComplete(() => _dropping = false);
+    // Sign out on the server and forget this account's cached name and photo,
+    // so the next sign in on this phone starts clean.
+    _auth
+        .signOut()
+        .then((_) => clearStoredUserProfile())
+        .then((_) => sharedProfileService.setAvatarHidden(false))
+        .whenComplete(() => _dropping = false);
   }
 
   Future<void> _bootstrap() async {

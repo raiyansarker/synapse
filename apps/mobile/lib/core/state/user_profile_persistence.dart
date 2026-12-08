@@ -1,6 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../constants/app_colors.dart';
+import '../utils/avatar_image.dart';
 import '../../models/user_state.dart';
 import 'app_state.dart';
 
@@ -30,4 +31,23 @@ Future<void> loadStoredUserProfile() async {
     virtualAddress: address,
     avatarPath: avatar,
   );
+}
+
+/// Forgets everything that belonged to the account that just signed out: the
+/// saved profile fields and the cached photo. Without this, the next person to
+/// sign in on this phone inherits the previous account's name and picture.
+Future<void> clearStoredUserProfile() async {
+  final prefs = await SharedPreferences.getInstance();
+  final avatar = prefs.getString('user_avatar');
+  for (final key in const [
+    'user_name',
+    'user_email',
+    'user_phone',
+    'user_virtual_address',
+    'user_avatar',
+  ]) {
+    await prefs.remove(key);
+  }
+  await deleteAvatarFile(avatar);
+  userNotifier.value = userNotifier.value.copyWith(avatarPath: null);
 }
