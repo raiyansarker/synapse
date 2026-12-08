@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import synapse.bank.payment.PaymentService;
@@ -32,25 +31,20 @@ public class Transactions {
       @RequestBody
       SendRequest request,
 
-      @RequestHeader(value = "Idempotency-Key", required = false)
-      String idempotencyKey,
-
       Authentication authentication
   ) {
-    PaymentService.SentPayment sent =
-        this.paymentService.send(authentication.getName(), idempotencyKey, request);
-    return ResponseEntity.status(sent.created() ? HttpStatus.ACCEPTED : HttpStatus.OK)
+    return ResponseEntity.status(HttpStatus.ACCEPTED)
         .cacheControl(CacheControl.noStore())
-        .body(sent.view());
+        .body(this.paymentService.send(authentication.getName(), request));
   }
 
-  @GetMapping("/{idempotencyKey}")
+  @GetMapping("/{transactionId}")
   public TransactionView transaction(
       @PathVariable
-      String idempotencyKey,
+      String transactionId,
 
       Authentication authentication
   ) {
-    return this.transactionService.view(idempotencyKey, authentication);
+    return this.transactionService.view(transactionId, authentication);
   }
 }

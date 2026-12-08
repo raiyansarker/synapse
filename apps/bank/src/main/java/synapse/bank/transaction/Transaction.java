@@ -29,7 +29,7 @@ public class Transaction {
   @Column(nullable = false, updatable = false, length = 36)
   private String id;
 
-  @Column(nullable = false, length = 36)
+  @Column(length = 36)
   private String idempotencyKey;
 
   @Column(nullable = false, length = 16)
@@ -75,10 +75,10 @@ public class Transaction {
     this.status = status;
   }
 
-  public static Transaction outgoing(String idempotencyKey, String sva, String rva, BigDecimal amount) {
+  public static Transaction outgoing(String sva, String rva, BigDecimal amount) {
     return new Transaction(
         UUID.randomUUID().toString(),
-        key(idempotencyKey),
+        null,
         TransactionDirection.OUTGOING,
         address(sva, "sva"),
         address(rva, "rva"),
@@ -95,6 +95,15 @@ public class Transaction {
         address(rva, "rva"),
         amount(amount),
         TransactionStatus.CREDITED);
+  }
+
+  public void assignIdempotencyKey(String minted) {
+    String reference = key(minted);
+    if (this.idempotencyKey != null && !this.idempotencyKey.equals(reference)) {
+      throw new IllegalStateException(
+          "transaction " + this.id + " already carries switch reference " + this.idempotencyKey);
+    }
+    this.idempotencyKey = reference;
   }
 
   public void markDeclined() {
@@ -126,7 +135,7 @@ public class Transaction {
   private void requireStatus(TransactionStatus expected, String operation) {
     if (this.status != expected) {
       throw new IllegalStateException(
-          "cannot " + operation + " transaction " + this.idempotencyKey + " in state " + this.status);
+          "cannot " + operation + " transaction " + this.id + " in state " + this.status);
     }
   }
 

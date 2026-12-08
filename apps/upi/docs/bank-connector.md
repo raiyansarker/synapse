@@ -32,7 +32,7 @@ A credit decline sends a reversal to the sender bank instead of an ack.
 Phases:
 
 1. **Bank routes** — the `/api/upi` routes + `Transaction` model below. Implemented on the `bank` branch; verified live (credit + idempotent replay move money once, unknown keys decline, no-auth access).
-2. **Bank, next** — the origination route (`POST /api/transactions` on the bank: create `Transaction`, call the switch's `POST /api/pay`, store the returned key).
+2. **Bank, done** — the origination route (`POST /api/transactions` on the bank: create `Transaction`, call the switch's `POST /api/pay`, store the returned key, answer with the bank's own `transactionId`).
 3. **Switch, done** — the four `Bank*Gateway` classes call these routes over HTTP when `upi.<op>.mock=false`: `BankService.requireEnabled` resolves the bank from the virtual address, one shared `BankHttpClient` (`RestClient`, 5s timeouts) posts the calls, and business outcomes map onto the sealed gateway results.
 
 ## Base URL
@@ -54,7 +54,7 @@ The idempotency key is the operation's identity — **there is no payment id in 
 - **Debit / reversal / ack have no body.** The sender bank originated the payment; the key resolves its `Transaction`, which knows the account, amount, and counterparties. The bank re-declines anything it cannot resolve — the switch never tells it *who* or *how much*.
 - **Credit carries a body**, because the receiver bank did not originate anything: it must be told which account to credit (`rva`), how much, and from whom (`sva`, for its own transaction record and the receiver's notification). The key still identifies the operation for idempotency.
 - The `Idempotency-Key` header is **required on every operation route**; missing or blank answers `400` in the shared error envelope.
-- The bank-side read of a transaction lives outside the UPI surface: `GET /api/transactions/{idempotencyKey}` in the bank's own namespace, requiring bank auth.
+- The bank-side read of a transaction lives outside the UPI surface: `GET /api/transactions/{transactionId}` in the bank's own namespace, requiring bank auth. **The wallet polls by the bank's transaction id, never by the switch's key** — the key is the switch network's private handle on the payment.
 
 ### Credit request
 
@@ -98,7 +98,7 @@ Reason codes:
 | `INSUFFICIENT_FUNDS` | debit would overdraw the account |
 | `ACCOUNT_NOT_FOUND` | the virtual address' username has no account at this bank |
 | `ACCOUNT_INACTIVE` | account is `FROZEN` or `CLOSED` |
-| `UNKNOWN_TRANSACTION` | no payment maps to this idempotency key |
+| `UNKNOWN_TRANSACTION` | no payment maps to this idempotency key *yet* — the switch treats it as transient and retries |
 | `ALREADY_REVERSED` | debit replayed after the payment was reversed |
 | `ALREADY_SETTLED` | debit replayed after the payment settled |
 | `NOTHING_TO_REVERSE` | reversal for a payment that was never debited |
@@ -121,7 +121,9 @@ Non-2xx (including the shared error envelope: 400 validation, 401/403 auth, 500)
 
 Queue retries and RabbitMQ redeliveries make every call a potential duplicate, so the bank keeps one **`Transaction`** row per participation in a payment — package `synapse.bank.transaction`, table `transactions`. This is the bank's own transaction aggregate (the origination flow of phase 2 creates it); the `upi` package only holds the routes that mutate it.
 
-Columns: `id` (bank UUID), `idempotencyKey` (36, unique **with** direction), `direction` (`OUTGOING` \| `INCOMING`), `sva`, `rva`, `amount`, `status`, audit timestamps.
+Columns: `id` (bank UUID, the id the wallet sees), `idempotencyKey` (36, unique **with** direction, **null until the switch mints it**), `direction` (`OUTGOING` \| `INCOMING`), `sva`, `rva`, `amount`, `status`, audit timestamps.
+
+Only the switch mints `idempotencyKey`. The bank writes the `OUTGOING` row first and stores the key on it once `POST /api/pay` answers — which is why the column is nullable.
 
 Status per direction:
 
@@ -151,12 +153,12 @@ Bank ledger semantics: debit and reversal are balance-direction entries (`DEBIT`
 
 1. `synapse.bank.transaction`: `Transaction`, `TransactionRepository`, status/direction enums as plain-varchar converters (matches `EntryType`, `AccountStatus`).
 2. `synapse.bank.upi`: `UpiController` (`/api/upi`, the four POSTs), `UpiTransactionService`, dto records (`CreditRequest`, `OperationResponse`). The `Idempotency-Key` header is required on every operation route; missing or blank answers `400` in the shared envelope.
-3. `synapse.bank.transaction`: the bank-side `GET /api/transactions/{idempotencyKey}` (`TransactionService`, `Transactions` controller, `TransactionView`/`ParticipationView`) — not part of the UPI surface, requires bank auth.
+3. `synapse.bank.transaction`: the bank-side `GET /api/transactions/{transactionId}` (`TransactionService`, `Transactions` controller, `TransactionView`/`ParticipationView`) — not part of the UPI surface, requires bank auth.
 4. Reason-code mapping: `InsufficientFundsException` → `INSUFFICIENT_FUNDS`, missing account → `ACCOUNT_NOT_FOUND`, frozen/closed → `ACCOUNT_INACTIVE`.
 5. `SecurityConfig`: `/api/upi/**` permitted without authentication — the network is local and off the internet.
 6. Controller/service tests: every fresh path, every reason code, every idempotent replay, intra-bank (both rows), missing header. Test fixtures create `Transaction` rows directly — the origination route does not exist yet (phase 2).
 
-**Phase 2 (bank, next):** origination — `POST /api/transactions` creates the `OUTGOING` `PENDING` Transaction, calls the switch `POST /api/pay`, stores the returned key, returns it to the wallet.
+**Phase 2 (bank — done):** origination — `POST /api/transactions` takes `{to, amount, pin}`, verifies the pin, creates the `OUTGOING` `PENDING` Transaction, calls the switch `POST /api/pay`, stores the returned key, and answers `202` with its own `transactionId`. `POST /api/pay` mints the key itself; a key offered by the caller is ignored.
 
 **Phase 3 (switch — done in `apps/upi`):** `BankService.requireEnabled` lookup, one shared `BankHttpClient` (`RestClient` from `BankClientConfig`, 5s connect/read timeouts), the four `Bank*Gateway` classes map 2xx envelope statuses onto the sealed results and throw `RuntimeException` on everything else, `upi.<op>.mock=false` activates them.
 

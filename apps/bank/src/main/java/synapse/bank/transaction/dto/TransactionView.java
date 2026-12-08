@@ -1,23 +1,21 @@
 package synapse.bank.transaction.dto;
 
-import java.util.Optional;
 import synapse.bank.transaction.Transaction;
+import synapse.bank.transaction.TransactionDirection;
 
 public record TransactionView(
-  String idempotencyKey,
+  String transactionId,
   ParticipationView outgoing,
   ParticipationView incoming
 ) {
 
-  public static TransactionView of(
-      String idempotencyKey,
-      Optional<Transaction> outgoing,
-      Optional<Transaction> incoming
-  ) {
+  public static TransactionView of(Transaction transaction) {
+    ParticipationView participation = toView(transaction);
+    boolean outgoing = transaction.getDirection() == TransactionDirection.OUTGOING;
     return new TransactionView(
-        idempotencyKey,
-        outgoing.map(TransactionView::toView).orElse(null),
-        incoming.map(TransactionView::toView).orElse(null));
+        transaction.getId(),
+        outgoing ? participation : null,
+        outgoing ? null : participation);
   }
 
   private static ParticipationView toView(Transaction transaction) {
