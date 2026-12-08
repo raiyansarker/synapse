@@ -67,6 +67,17 @@ SPRING_DATASOURCE_USERNAME=<user>
 SPRING_DATASOURCE_PASSWORD=<password>
 ```
 
+## Docker
+
+Build from the repository root — the image build needs `libs/common`:
+
+```bash
+docker build -f apps/upi/Dockerfile -t synapse/upi .
+```
+
+Run with the same environment variables as `bootRun` (see Environment above).
+Real bank calls need `upi.<op>.mock=false` and reachable bank base URLs.
+
 ## Run
 
 From this directory:
@@ -80,6 +91,16 @@ From this directory:
 The app listens on port 8080. Set `SERVER_PORT` to use another port.
 
 Running from an IDE does not load `.env`. Export the same three variables in the run configuration, or start the app with `./gradlew bootRun`.
+
+## Real bank calls
+
+Mocks run by default. To call participating banks over HTTP instead, set every `upi.<op>.mock=false`:
+
+```bash
+./gradlew bootRun --args='--upi.debit.mock=false --upi.credit.mock=false --upi.reversal.mock=false --upi.ack.mock=false'
+```
+
+The banks must expose the `/api/upi` routes — see [`docs/bank-connector.md`](docs/bank-connector.md).
 
 ## Seed demo banks
 

@@ -2,7 +2,7 @@
 
 Spring Boot service. PostgreSQL settings live in `src/main/resources/application.yaml` and are filled from environment variables.
 
-Requires Java 25.
+Each deployment is one bank: set `BANK_IDENTIFIER` (e.g. `city`, `ucb`, `brac`) and `BANK_NAME`. Addresses at this bank look like `name@<identifier>`.
 
 ## Environment
 
@@ -19,6 +19,8 @@ cp .env.example .env
 | `SPRING_DATASOURCE_URL` | JDBC URL, including the database name |
 | `SPRING_DATASOURCE_USERNAME` | Database user |
 | `SPRING_DATASOURCE_PASSWORD` | Database password |
+| `FIREBASE_SERVICE_ACCOUNT` | Path to the Firebase service-account JSON key for push notifications — or the JSON itself inline (multiline). Leave empty to disable push. |
+| `AVATAR_STORAGE_DIR` | Directory for uploaded avatars. Mount a persistent volume here in deployment. |
 
 `application.yaml` references those names directly:
 
@@ -54,21 +56,29 @@ SPRING_DATASOURCE_USERNAME=<user>
 SPRING_DATASOURCE_PASSWORD=<password>
 ```
 
-## Demo
+## Docker
 
-`GET /demo/accounts/{id}` uses the shared library in `libs/common`.
+Build from the repository root — the image build needs `libs/common`:
 
-Any id other than `missing` returns the account. The library wraps that return value:
-
-```json
-{
-  "success": true,
-  "data": { "id": "100", "bank": "city" },
-  "meta": { "requestId": "...", "timestamp": "..." }
-}
+```bash
+docker build -f apps/bank/Dockerfile -t synapse/bank .
 ```
 
-`GET /demo/accounts/missing` throws `NotFoundException`. The library renders that as HTTP 404 with `success` false and an `error` object. Send `X-Request-Id` to see that id come back in `meta`.
+Run with the same environment variables as `bootRun` (see Environment above).
+Avatars are written under `AVATAR_STORAGE_DIR` (default `data/avatars`) — mount
+a persistent volume there in deployment, the container filesystem is ephemeral.
+
+## Authentication
+
+Registration and sign-in live under `/api/auth`. Both answer with an access token, a UUID kept in the `users` table, valid for `bank.auth.token-ttl` (12 hours). Send it back as `Authorization: Bearer <token>`; it is checked on every request and stops working at `expiresAt` or after logout. One session per customer: signing in again replaces the token.
+
+| Endpoint | Answer |
+| --- | --- |
+| `POST /api/auth/register` | `201`, `Location: /api/users/me`, body `{ accessToken, tokenType, expiresAt, user }`. `409` if the username is taken, `400` if the body is invalid. |
+| `POST /api/auth/login` | `200` with the same body. `401` for a wrong username or pin, and the answer does not say which one was wrong. |
+| `POST /api/auth/logout` | `204`. The token is revoked. |
+
+Requests without a usable token answer `401` with `WWW-Authenticate: Bearer`; a request by a signed-in customer for another customer's profile answers `403`. `/api/users/me` and `/api/users/me/avatar` are the only self-service profile routes. `/api/upi/**` stays open, for the switch.
 
 ## Run
 
@@ -80,6 +90,6 @@ From this directory:
 
 `bootRun` reads `.env` and exports each `KEY=VALUE` line into the process. Lines that are empty, comments, or missing `=` are skipped.
 
-The app listens on port 9090. Set `SERVER_PORT` to use another port. The demo route is `http://localhost:9090/demo/accounts/{id}`.
+The app listens on port 9090. Set `SERVER_PORT` to use another port.
 
 Running from an IDE does not load `.env`. Export the same three variables in the run configuration, or start the app with `./gradlew bootRun`.

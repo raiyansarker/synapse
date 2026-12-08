@@ -18,6 +18,16 @@ spring:
         jdbc:
           time_zone: UTC
 
+bank:
+  identifier: ${BANK_IDENTIFIER:}
+  name: ${BANK_NAME:}
+  auth:
+    token-ttl: PT12H
+  push:
+    service-account: ${FIREBASE_SERVICE_ACCOUNT:}
+  storage:
+    avatars-dir: ${AVATAR_STORAGE_DIR:data/avatars}
+
 logging:
   level:
     com.zaxxer.hikari: WARN
@@ -26,3 +36,7 @@ logging:
     org.hibernate.orm.jdbc.bind: WARN
     org.springframework.jdbc: WARN
     org.postgresql: WARN
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs

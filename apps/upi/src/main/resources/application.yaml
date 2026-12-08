@@ -23,6 +23,7 @@ spring:
 
 # Set true (e.g. bootRun --args='--upi.banks.seed=true') to insert demo banks.
 # Mock bank calls always take upi.mock.* : approve | decline | transient.
+# Real bank calls: --upi.debit.mock=false etc.
 upi:
   banks:
     seed: false
