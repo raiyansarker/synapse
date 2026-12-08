@@ -15,10 +15,42 @@ class TransactionsPage extends StatefulWidget {
 }
 
 class _TransactionsPageState extends State<TransactionsPage> {
+  final ScrollController _scroll = ScrollController();
+
+  /// Guards the next page from being asked for twice while it is in flight.
+  bool _loadingMore = false;
+
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(_onScroll);
     refreshTransactions();
+  }
+
+  @override
+  void dispose() {
+    _scroll
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  /// Reads the next page once the reader nears the end of what is loaded.
+  void _onScroll() {
+    if (_loadingMore || !_scroll.hasClients || !hasMoreHistory) return;
+    if (_scroll.position.extentAfter > 320) return;
+    _loadMore();
+  }
+
+  Future<void> _loadMore() async {
+    setState(() => _loadingMore = true);
+    try {
+      await loadMoreTransactions();
+    } catch (_) {
+      // Offline: the list keeps what it has, and the next scroll tries again.
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
+    }
   }
 
   @override
@@ -58,7 +90,11 @@ class _TransactionsPageState extends State<TransactionsPage> {
             if (txs.isEmpty) {
               return TransactionListEmptyScrollable(padding: padding);
             }
-            return TransactionListContent(txs: txs, padding: padding);
+            return TransactionListContent(
+              txs: txs,
+              padding: padding,
+              scrollController: _scroll,
+            );
           },
         ),
       ),

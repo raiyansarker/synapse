@@ -4,38 +4,42 @@ import '../../models/transaction.dart';
 import '../state/app_state.dart';
 import 'bank_transaction.dart';
 import 'payment_service.dart';
-import 'transaction_log.dart';
 
 // =============================================================================
 // TRANSACTION HISTORY
 // =============================================================================
-// Fills the wallet's list with the bank's own rows. There is no list route, so
-// the page shows the payments this app made: each id in [TransactionLog] is read
-// back from `GET /api/transactions/{id}`, which is why a row shows the bank's
-// status and not a guess.
-//
-// A payment that cannot be read (offline, or gone) is left out rather than shown
-// with invented values.
-Future<void> refreshTransactions({
-  PaymentService? payments,
-  TransactionLog? log,
-}) async {
-  final ids = await (log ?? TransactionLog()).ids();
-  if (ids.isEmpty) {
-    transactionsNotifier.value = const [];
-    return;
-  }
+// `GET /api/transactions` answers the account's own rows: what it sent and what
+// it received, newest first. The bank owns that list, so the app holds no index
+// of its own any more — a payment that arrives on another phone shows up here
+// just the same, and nothing falls off after a fixed number of rows.
+const int kHistoryPageSize = 30;
 
+/// Where the next page starts, or null when the bank said that was all.
+String? _nextCursor;
+
+/// Whether there is another page to ask for.
+bool get hasMoreHistory => _nextCursor != null && _nextCursor!.isNotEmpty;
+
+/// First page, replacing what is on screen.
+Future<void> refreshTransactions({PaymentService? payments}) async {
   final service = payments ?? sharedPaymentService;
-  final rows = <Tx>[];
-  for (final id in ids) {
-    try {
-      rows.add(transactionToRow(await service.status(id)));
-    } catch (_) {
-      // Offline or unknown: skip it, do not invent it.
-    }
-  }
-  transactionsNotifier.value = rows;
+  final page = await service.history(limit: kHistoryPageSize);
+  _nextCursor = page.nextCursor;
+  transactionsNotifier.value = page.items.map(transactionToRow).toList();
+}
+
+/// Appends the page after the last row. Safe to call when there is none.
+Future<void> loadMoreTransactions({PaymentService? payments}) async {
+  final cursor = _nextCursor;
+  if (cursor == null || cursor.isEmpty) return;
+  final service = payments ?? sharedPaymentService;
+  final page = await service.history(limit: kHistoryPageSize, cursor: cursor);
+  _nextCursor = page.nextCursor;
+  final known = {for (final tx in transactionsNotifier.value) tx.id};
+  transactionsNotifier.value = [
+    ...transactionsNotifier.value,
+    ...page.items.map(transactionToRow).where((tx) => !known.contains(tx.id)),
+  ];
 }
 
 /// One bank transaction as a wallet row. The id is kept, so opening the row reads

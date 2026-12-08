@@ -6,7 +6,6 @@ import '../../core/constants/app_colors.dart';
 import '../../core/transactions/bank_transaction.dart';
 import '../../core/transactions/payment_service.dart';
 import '../../core/transactions/transaction_history.dart';
-import '../../core/transactions/transaction_log.dart';
 import '../../core/user/profile_service.dart';
 import '../../services/transaction_service.dart';
 import '../../core/utils/formatters.dart';
@@ -87,8 +86,8 @@ class _TransferProcessingPageState extends State<TransferProcessingPage> {
             );
 
       if (widget.transactionId == null) {
-        // Remember it and let the list pick it up with its real status.
-        await TransactionLog().add(payment.id);
+        // The bank already lists it; showing it now avoids a blank list until
+        // the next refresh.
         recordTransaction(transactionToRow(payment));
       }
       if (!mounted) return;
