@@ -11,40 +11,34 @@ import '../../core/utils/formatters.dart';
 // =============================================================================
 class NotificationsPage extends StatefulWidget {
   final bool embedded;
+
   const NotificationsPage({super.key, this.embedded = false});
 
   @override
   State<NotificationsPage> createState() => _NotificationsPageState();
 }
 
-class _NotificationsPageState extends State<NotificationsPage>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
-
-  /// What this phone has already shown as read. The bank stores no read flag, so
-  /// it lives on the device, per account, and survives a restart.
-  Set<String> _readIds = {};
+class _NotificationsPageState extends State<NotificationsPage> {
+  /// The ids this phone has already shown as read. Held in memory and primed at
+  /// startup, so the first frame is already right instead of being corrected a
+  /// frame later.
+  Set<String> get _readIds => readIdsNotifier.value;
 
   @override
   void initState() {
     super.initState();
-    _loadReadIds();
-    _tabController = TabController(length: 2, vsync: this);
-    _tabController.addListener(() {
-      if (!_tabController.indexIsChanging) setState(() {});
-    });
+    if (!readIdsPrimed) _primeLate();
   }
 
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _loadReadIds() async {
-    final ids = await loadReadIds(userNotifier.value.virtualAddress);
-    if (!mounted) return;
-    setState(() => _readIds = ids);
+  /// Only runs if the tab is opened before the startup prime finished. The usual
+  /// path already has the answer in memory and paints correctly first try.
+  Future<void> _primeLate() async {
+    final account = userNotifier.value.virtualAddress;
+    if (notificationsNotifier.value.isEmpty && account.isNotEmpty) {
+      await primeNotificationsFromCache(account);
+    }
+    await primeReadIds(account);
+    if (mounted) setState(() {});
   }
 
   void _persistReadIds() =>
@@ -108,34 +102,6 @@ class _NotificationsPageState extends State<NotificationsPage>
             },
           ),
         ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(44),
-          child: Column(
-            children: [
-              TabBar(
-                controller: _tabController,
-                labelColor: const Color(0xFF0F172A),
-                unselectedLabelColor: const Color(0xFF94A3B8),
-                labelStyle: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
-                unselectedLabelStyle: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                ),
-                indicatorColor: const Color(0xFF0F172A),
-                indicatorWeight: 2,
-                indicatorSize: TabBarIndicatorSize.tab,
-                dividerColor: const Color(0xFFF1F5F9),
-                tabs: const [
-                  Tab(text: 'Read'),
-                  Tab(text: 'Unread'),
-                ],
-              ),
-            ],
-          ),
-        ),
       ),
       body: AnimatedBuilder(
         animation: Listenable.merge([
@@ -144,40 +110,14 @@ class _NotificationsPageState extends State<NotificationsPage>
           loanDueDateNotifier,
           missedSavingsNotifier,
         ]),
-        builder: (context, _) {
-          final allItems = _buildAllItems();
-          final readItems = allItems
-              .where((e) => _readIds.contains(e.id))
-              .toList();
-          final unreadItems = allItems
-              .where((e) => !_readIds.contains(e.id))
-              .toList();
-
-          return TabBarView(
-            controller: _tabController,
-            children: [
-              // Read Tab
-              _buildList(
-                readItems,
-                isUnreadTab: false,
-                bottomInset: bottomInset,
-              ),
-              // Unread Tab
-              _buildList(
-                unreadItems,
-                isUnreadTab: true,
-                bottomInset: bottomInset,
-              ),
-            ],
-          );
-        },
+        builder: (context, _) =>
+            _buildList(_buildAllItems(), bottomInset: bottomInset),
       ),
     );
   }
 
   Widget _buildList(
     List<_NotificationItem> items, {
-    required bool isUnreadTab,
     required double bottomInset,
   }) {
     if (items.isEmpty) {
@@ -201,84 +141,97 @@ class _NotificationsPageState extends State<NotificationsPage>
         children: [
           if (todayItems.isNotEmpty) ...[
             const _SectionLabel('Today'),
-            ...todayItems.map((item) => _buildRow(item, showDot: isUnreadTab)),
+            ...todayItems.map(_buildRow),
           ],
           if (yesterdayItems.isNotEmpty) ...[
             const _SectionLabel('Yesterday'),
-            ...yesterdayItems.map(
-              (item) => _buildRow(item, showDot: isUnreadTab),
-            ),
+            ...yesterdayItems.map(_buildRow),
           ],
           if (earlierItems.isNotEmpty) ...[
             const _SectionLabel('Earlier'),
-            ...earlierItems.map(
-              (item) => _buildRow(item, showDot: isUnreadTab),
-            ),
+            ...earlierItems.map(_buildRow),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildRow(_NotificationItem item, {required bool showDot}) {
+  /// Opens the notification itself: what it said, when, and a way through to
+  /// the payments. The bank keeps no link from a row to the payment behind it,
+  /// so there is nothing finer than this to open.
+  void _openNotification(_NotificationItem item) {
+    if (!_readIds.contains(item.id)) {
+      setState(() => _readIds.add(item.id));
+      _persistReadIds();
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 200),
+        reverseDuration: Duration(milliseconds: 170),
+        curve: Curves.easeOutCubic,
+      ),
+      builder: (_) => _NotificationSheet(item: item),
+    );
+  }
+
+  Widget _buildRow(_NotificationItem item) {
+    final unread = !_readIds.contains(item.id);
     return InkWell(
-      onTap: () {
-        setState(() {
-          if (_readIds.contains(item.id)) {
-            _readIds.remove(item.id);
-          } else {
-            _readIds.add(item.id);
-          }
-        });
-        _persistReadIds();
-      },
-      child: Padding(
+      // One way on purpose: opening a notification reads it, and it stays read.
+      // A payment row goes on to open the payment itself; an alert has nothing
+      // behind it, so it stops at being read.
+      onTap: () => _openNotification(item),
+      // Unread rows sit on a tinted card, so the list reads at a glance without
+      // a tab or a separate unread section.
+      child: Container(
+        color: unread ? const Color(0xFFF0F6FF) : Colors.transparent,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          // Centred, so a message that wraps to two lines keeps the icon and the
+          // dot on the row's midline instead of hanging off the first line.
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            // Left: a plain icon. The bank's rows carry no photo, and a stand-in
-            // stranger's face on a payment is worse than no face at all.
+            // The direction of the money, in the same green and red the
+            // transaction list already uses for its amounts. Round, like the
+            // tile the sheet opens with.
             Container(
               width: 38,
               height: 38,
+              alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFF1F5F9)),
+                color: item.iconBackground,
+                shape: BoxShape.circle,
               ),
-              child: Icon(item.icon, size: 19, color: const Color(0xFF334155)),
+              child: Icon(item.icon, size: 20, color: item.iconColor),
             ),
             const SizedBox(width: 14),
 
-            // Middle text message
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  item.message,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    height: 1.45,
-                    color: Color(0xFF334155),
-                    fontWeight: FontWeight.w400,
-                  ),
+              child: Text(
+                item.message,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.45,
+                  color: unread
+                      ? const Color(0xFF0F172A)
+                      : const Color(0xFF334155),
+                  fontWeight: unread ? FontWeight.w500 : FontWeight.w400,
                 ),
               ),
             ),
 
-            // Right unread indicator dot
-            if (showDot) ...[
+            // Unread: a dot on the same midline as the icon and the text.
+            if (unread) ...[
               const SizedBox(width: 12),
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Container(
-                  width: 8,
-                  height: 8,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF1D77FF),
-                    shape: BoxShape.circle,
-                  ),
+              Container(
+                width: 8,
+                height: 8,
+                decoration: const BoxDecoration(
+                  color: Color(0xFF1D77FF),
+                  shape: BoxShape.circle,
                 ),
               ),
             ],
@@ -288,7 +241,7 @@ class _NotificationsPageState extends State<NotificationsPage>
     );
   }
 
-  /// What the tab shows: the bank's own rows, plus the two alerts the wallet
+  /// What the list shows: the bank's own rows, plus the two alerts the wallet
   /// raises locally. Nothing is invented — if the bank has recorded no movement,
   /// the list is empty rather than filled with samples.
   List<_NotificationItem> _buildAllItems() {
@@ -300,6 +253,8 @@ class _NotificationsPageState extends State<NotificationsPage>
         _NotificationItem(
           id: 'loan_alert',
           icon: Icons.credit_card_outlined,
+          iconColor: const Color(0xFF2563EB),
+          iconBackground: const Color(0xFFEFF6FF),
           message: due == null
               ? 'Alerts, Your loan repayment of ${formatMoney(loanNotifier.value)} is currently pending.'
               : 'Alerts, Your loan repayment of ${formatMoney(loanNotifier.value)} will be auto-deducted on ${formatDate(due)}.',
@@ -313,6 +268,8 @@ class _NotificationsPageState extends State<NotificationsPage>
         const _NotificationItem(
           id: 'savings_alert',
           icon: Icons.warning_amber_rounded,
+          iconColor: Color(0xFFEA580C),
+          iconBackground: Color(0xFFFFF7ED),
           message: 'Alerts, Monthly auto-save cut failed. Next deduction will be ৳210.00 with penalty.',
           section: _Section.today,
         ),
@@ -320,12 +277,16 @@ class _NotificationsPageState extends State<NotificationsPage>
     }
 
     for (final row in notificationsNotifier.value) {
+      final visual = _visualFor(row.title);
       list.add(
         _NotificationItem(
           id: row.id,
-          icon: _iconFor(row.title),
+          icon: visual.icon,
+          iconColor: visual.color,
+          iconBackground: visual.background,
           message: row.message.isEmpty ? row.title : row.message,
           section: _sectionFor(row.createdAt),
+          createdAt: row.createdAt,
         ),
       );
     }
@@ -333,17 +294,32 @@ class _NotificationsPageState extends State<NotificationsPage>
     return list;
   }
 
-  /// A push says "Payment received" or "Payment sent"; the row draws the arrow
-  /// that matches, so a credit and a debit are told apart before reading.
-  static IconData _iconFor(String title) {
+  /// The same glyphs the payments list draws for the same two directions, so a
+  /// row reads the same whichever screen it is on. Colour still carries the
+  /// direction: green for money in, red for money out.
+  static ({IconData icon, Color color, Color background}) _visualFor(
+    String title,
+  ) {
     final text = title.toLowerCase();
     if (text.contains('received') || text.contains('credit')) {
-      return Icons.south_west_rounded;
+      return (
+        icon: Icons.file_download_outlined,
+        color: const Color(0xFF059669),
+        background: const Color(0xFFECFDF5),
+      );
     }
     if (text.contains('sent') || text.contains('debit')) {
-      return Icons.north_east_rounded;
+      return (
+        icon: Icons.file_upload_outlined,
+        color: const Color(0xFFE53935),
+        background: const Color(0xFFFEF2F2),
+      );
     }
-    return Icons.notifications_none_rounded;
+    return (
+      icon: Icons.notifications_none_rounded,
+      color: const Color(0xFF334155),
+      background: const Color(0xFFF1F5F9),
+    );
   }
 
   static _Section _sectionFor(DateTime? at) {
@@ -436,6 +412,131 @@ class _EmptyNotificationView extends StatelessWidget {
 }
 
 // =============================================================================
+// NOTIFICATION SHEET
+// =============================================================================
+class _NotificationSheet extends StatelessWidget {
+  final _NotificationItem item;
+  const _NotificationSheet({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: kWhite,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              Center(
+                child: Container(
+                  width: 52,
+                  height: 52,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: item.iconBackground,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(item.icon, size: 24, color: item.iconColor),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              Text(
+                item.message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 15,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              Divider(height: 1, color: Colors.grey.shade200),
+              const SizedBox(height: 8),
+
+              if (item.when.isNotEmpty)
+                _SheetRow(label: 'When', value: item.when),
+
+              const SizedBox(height: 16),
+              FilledButton(
+                // The payment behind a row has no id on the phone, so the list
+                // it appears in is as close as this can get.
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  shellTabIndex.value = 1;
+                },
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF1D77FF),
+                  foregroundColor: kWhite,
+                  minimumSize: const Size.fromHeight(48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: const Text(
+                  'View transactions',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SheetRow extends StatelessWidget {
+  final String label;
+  final String value;
+  const _SheetRow({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+          ),
+          const Spacer(),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// =============================================================================
 // DATA TYPES
 // =============================================================================
 enum _Section { today, yesterday, earlier }
@@ -443,13 +544,31 @@ enum _Section { today, yesterday, earlier }
 class _NotificationItem {
   final String id;
   final IconData icon;
+  final Color iconColor;
+  final Color iconBackground;
   final String message;
   final _Section section;
+
+  /// When the bank wrote the row. Null on the two alerts the wallet raises
+  /// itself, which have no timestamp to show.
+  final DateTime? createdAt;
 
   const _NotificationItem({
     required this.id,
     required this.icon,
+    required this.iconColor,
+    required this.iconBackground,
     required this.message,
     required this.section,
+    this.createdAt,
   });
+
+  /// `11/12/2026 · 14:05`, in local time.
+  String get when {
+    final at = createdAt?.toLocal();
+    if (at == null) return '';
+    final hour = at.hour.toString().padLeft(2, '0');
+    final minute = at.minute.toString().padLeft(2, '0');
+    return '${at.day}/${at.month}/${at.year} · $hour:$minute';
+  }
 }

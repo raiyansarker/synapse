@@ -72,6 +72,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
       // Signed in, on a cold start or from the sign in screen: pull the account
       // and its photo, which belong to the account and not to this phone.
       walletLoadingNotifier.value = true;
+      unawaited(primeReadIds(userNotifier.value.virtualAddress));
       unawaited(refreshWallet());
       unawaited(_syncAvatar());
       return;
@@ -83,6 +84,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
     sharedContactService.forget();
     unawaited(clearCachedRows());
     unawaited(clearNotificationCache());
+    forgetReadIds();
     _auth
         .signOut()
         .then((_) => clearStoredUserProfile())
@@ -107,6 +109,9 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
       AuthService.applySessionToAppState(session);
       await primeTransactionsFromCache(session.user.virtualAddress ?? '');
       await primeNotificationsFromCache(session.user.virtualAddress ?? '');
+      // Read state too, so opening the notifications tab paints the right rows
+      // on its first frame instead of tinting them all and correcting itself.
+      await primeReadIds(session.user.virtualAddress ?? '');
     }
     if (session != null) {
       final refreshed = await _auth.verify(session);

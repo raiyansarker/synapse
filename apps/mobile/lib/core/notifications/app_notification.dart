@@ -171,6 +171,32 @@ Future<void> saveReadIds(String account, Set<String> ids) async {
   await prefs.setStringList(_readKey(account), ids.toList());
 }
 
+// --- READ STATE IN MEMORY ----------------------------------------------------
+
+/// What this phone has shown as read for the account in view.
+///
+/// The shell rebuilds the notifications page every time its tab is opened, so a
+/// read done here would otherwise arrive a frame late and paint every row unread
+/// first. Primed at startup with the rest of the cached wallet, it is already the
+/// right answer when the first frame is built.
+final ValueNotifier<Set<String>> readIdsNotifier = ValueNotifier<Set<String>>(
+  {},
+);
+
+/// Whether [readIdsNotifier] holds this account's answer yet.
+bool readIdsPrimed = false;
+
+Future<void> primeReadIds(String account) async {
+  readIdsNotifier.value = await loadReadIds(account);
+  readIdsPrimed = true;
+}
+
+/// Forgets the read state in memory: called on sign out, with the caches.
+void forgetReadIds() {
+  readIdsNotifier.value = <String>{};
+  readIdsPrimed = false;
+}
+
 /// Forgets every account's notifications: called on sign out.
 Future<void> clearNotificationCache() async {
   final prefs = await SharedPreferences.getInstance();
