@@ -91,7 +91,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                 ),
                 child: const Text(
-                  'Clear all',
+                  'Read all',
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
@@ -106,6 +106,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
       body: AnimatedBuilder(
         animation: Listenable.merge([
           notificationsNotifier,
+          notificationsLoadingNotifier,
           loanNotifier,
           loanDueDateNotifier,
           missedSavingsNotifier,
@@ -121,6 +122,12 @@ class _NotificationsPageState extends State<NotificationsPage> {
     required double bottomInset,
   }) {
     if (items.isEmpty) {
+      // On a first launch there is nothing cached and the bank has not answered
+      // yet. Saying "no notifications" there would be a claim the app cannot
+      // make, and the rows would then appear under it.
+      if (notificationsLoadingNotifier.value) {
+        return _NotificationSkeleton(bottomInset: bottomInset);
+      }
       return const _EmptyNotificationView();
     }
 
@@ -352,6 +359,75 @@ class _SectionLabel extends StatelessWidget {
           fontWeight: FontWeight.w600,
           color: Color(0xFF64748B),
         ),
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// SKELETON, WHILE THE FIRST READ IS STILL OUT
+// =============================================================================
+class _NotificationSkeleton extends StatelessWidget {
+  final double bottomInset;
+  const _NotificationSkeleton({required this.bottomInset});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: EdgeInsets.only(top: 8, bottom: bottomInset),
+      physics: const NeverScrollableScrollPhysics(),
+      children: const [
+        _SkeletonRow(),
+        _SkeletonRow(),
+        _SkeletonRow(),
+        _SkeletonRow(),
+        _SkeletonRow(),
+      ],
+    );
+  }
+}
+
+class _SkeletonRow extends StatelessWidget {
+  const _SkeletonRow();
+
+  static const BoxDecoration _bar = BoxDecoration(
+    color: Color(0xFFE9EEF5),
+    borderRadius: BorderRadius.all(Radius.circular(6)),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: const BoxDecoration(
+              color: Color(0xFFF1F5F9),
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FractionallySizedBox(
+                  widthFactor: 0.72,
+                  child: Container(height: 11, decoration: _bar),
+                ),
+                const SizedBox(height: 9),
+                FractionallySizedBox(
+                  widthFactor: 0.42,
+                  child: Container(height: 9, decoration: _bar),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
