@@ -26,6 +26,7 @@ void main() {
     // Each case starts as a fresh launch would before the primed answer.
     readIdsNotifier.value = <String>{};
     readIdsPrimed = false;
+    notificationsLoadingNotifier.value = false;
   });
 
   /// The tinted `Container` the message sits in.
@@ -75,14 +76,14 @@ void main() {
     expect(rowColor(tester, message), Colors.transparent);
   });
 
-  testWidgets('Clear all reads everything on screen', (tester) async {
+  testWidgets('Read all marks everything on screen read', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: NotificationsPage()));
     await tester.pumpAndSettle();
 
     final message = find.text('Received ৳100.00 from a@city');
     expect(rowColor(tester, message), unreadTint);
 
-    await tester.tap(find.text('Clear all'));
+    await tester.tap(find.text('Read all'));
     await tester.pumpAndSettle();
 
     expect(rowColor(tester, message), Colors.transparent);
@@ -174,6 +175,23 @@ void main() {
     final decoration = tile.decoration! as BoxDecoration;
     expect(decoration.shape, BoxShape.circle);
     expect(decoration.borderRadius, isNull);
+  });
+
+  testWidgets('an unanswered first read claims nothing', (tester) async {
+    // A first launch: no cache, and the bank has not answered yet.
+    notificationsNotifier.value = [];
+    notificationsLoadingNotifier.value = true;
+
+    await tester.pumpWidget(const MaterialApp(home: NotificationsPage()));
+    await tester.pumpAndSettle();
+
+    // No empty claim while the answer is still out.
+    expect(find.text('No notification yet!'), findsNothing);
+
+    // Once it answers and there is still nothing, the empty state is true.
+    notificationsLoadingNotifier.value = false;
+    await tester.pumpAndSettle();
+    expect(find.text('No notification yet!'), findsOneWidget);
   });
 
   testWidgets('tapping a row opens its detail sheet', (tester) async {
