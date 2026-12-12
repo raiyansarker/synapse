@@ -79,6 +79,21 @@ Registration and sign-in live under `/api/auth`. Both answer with an access toke
 | `POST /api/auth/login` | `200` with the same body. `401` for a wrong username or pin, and the answer does not say which one was wrong. |
 | `POST /api/auth/logout` | `204`. The token is revoked. |
 
+## Staff routes
+
+`/api/admin/**` is granted to `ROLE_STAFF` alone: a customer token is authenticated and still answered `403`. There is no route that creates a staff account — a row in `users` with `role = 'STAFF'` is the only way in, which is what `PATCH` below is for once one exists.
+
+All three are newest first and keyset paged on `(createdAt, id)`: pass `limit` (1–100, default 50) and send back the `nextCursor` you were given to walk on. An unknown cursor is `400 Unknown cursor`.
+
+| Endpoint | Answer |
+| --- | --- |
+| `GET /api/admin/users` | `{ items: [{ id, username, role, account, createdAt, updatedAt }], nextCursor }`. Filters: `q` (part of a username, case insensitive), `status` (`ACTIVE`, `FROZEN`, `CLOSED`). |
+| `GET /api/admin/transactions` | `{ items: TransactionView[], nextCursor }` for the whole bank. Filters: `customer` (a username or an address at this bank; another bank's address is `404`), `status`, `from` and `to` (ISO instants, `to` exclusive). |
+| `PATCH /api/admin/users/{id}` | Body `{ "status": ..., "role": ... }`, either field optional. `ACTIVE`/`FROZEN`/`CLOSED` map to `unfreeze`/`freeze`/`close`; closing an account that still holds money is `409 Account not empty`; freezing or closing ends that user's session. Granting and revoking `STAFF` is the same call, and demoting yourself is `400 Not allowed`. |
+| `POST /api/admin/users/{id}/pin-reset` | Body `{ "pin": "12345" }`. Replaces the PIN and ends the user's session, so the old PIN and any token already issued stop working. Answers with the updated user. |
+
+A query value that does not fit its parameter (`status=nope`) is `400 Bad Request`, not `500`.
+
 ## Sending money
 
 `POST /api/transactions` moves money out of the signed-in customer's account. The only body it takes is `{ "to": "name@bank", "amount": 250.00, "pin": "12345" }` — the pin authorizes this one payment.

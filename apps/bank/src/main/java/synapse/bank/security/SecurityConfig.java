@@ -52,6 +52,8 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers("/api/upi/**")
                     .permitAll()
+                    .requestMatchers("/api/admin/**")
+                    .hasRole("STAFF")
                     .anyRequest()
                     .authenticated())
         .exceptionHandling(
