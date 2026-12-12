@@ -13,6 +13,21 @@ export function ago(iso: string, now = Date.now()) {
 }
 
 export const clock = (iso: string) =>
-  new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+  new Date(iso).toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  })
+
+export const day = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })
+
+export const exact = (iso: string) => new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "medium" })
 
 export const shortId = (id: string) => id.slice(0, 8)
+
+export const count = (n: number) => n.toLocaleString("en-US")
+
+export const percent = (n: number) => `${n.toFixed(1)}%`
