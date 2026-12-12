@@ -92,6 +92,21 @@ public class User {
     this.tokenExpiresAt = null;
   }
 
+  public void changePin(String encodedPin) {
+    if (encodedPin == null || encodedPin.isBlank()) {
+      throw new IllegalArgumentException("encoded pin is required");
+    }
+    this.pin = encodedPin;
+    endSession();
+  }
+
+  public void changeRole(Role role) {
+    if (role == null) {
+      throw new IllegalArgumentException("role is required");
+    }
+    this.role = role;
+  }
+
   public void assignAccount(Account account) {
     if (account == null) {
       throw new IllegalArgumentException("account is required");
